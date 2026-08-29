@@ -27,6 +27,7 @@ def main(argv):
         pp_visitor = PPASTVisitor()
         pp_str = mini_ast.accept(pp_visitor)
         print(pp_str)
+        print("Done pretty printing.")
 
 
 if __name__ == '__main__':
