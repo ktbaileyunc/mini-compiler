@@ -2,6 +2,7 @@ from miniast import mini_ast, program_ast, type_ast, statement_ast, expression_a
 
 class PPASTVisitor(mini_ast.ASTVisitor):
     """Print the AST using indentation to show its structure."""
+
     prefix: str = ""
     CHILD_STR: str = "✿ "
     CAT_STR: str = "↳ "
@@ -12,20 +13,32 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         You could do something entirely different and prettier! 
         You could build a graphviz graph which would be beautiful!"""
         program_str = self.fmt_header("\nTypes\n")
-        for tdecls in program.types:
-            program_str += str(self.visit_type_declaration(tdecls, indent+1))
+        if len(program.types) == 0:
+            program_str += "No type declarations.\n"
+        else:
+            for tdecls in program.types:
+                program_str += str(self.visit_type_declaration(tdecls, indent+1))
+
         program_str += self.fmt_header("\nDeclarations\n")
-        for decls in program.declarations:
-            program_str += str(self.visit_declaration(decls, indent+1))
+        if len(program.declarations) == 0:
+            program_str += "No variable declarations.\n"
+        else: 
+            for decls in program.declarations:
+                program_str += str(self.visit_declaration(decls, indent+1))
+
         program_str += self.fmt_header("\nFunctions\n")
-        for funcs in program.functions:
-            program_str += str(self.visit_function(funcs, indent+1))
+        if len(program.functions) == 0:
+            program_str += "No functions.\n"
+        else:
+            for funcs in program.functions:
+                program_str += str(self.visit_function(funcs, indent+1))
+
         return program_str
 
     def visit_declaration(self, declaration: program_ast.Declaration, indent=0):
         declaration_str = self.prefix + self.CHILD_STR
         self.prefix_in()
-        declaration_str += declaration.type.accept(self) + " " + declaration.name.accept(self) + " " + self.fmt_line(declaration.linenum) + "\n"
+        declaration_str += f"{declaration.type.accept(self)} {declaration.name.accept(self)} {self.fmt_line(declaration.linenum)}\n"
         self.prefix_out()
         return declaration_str
 
@@ -91,7 +104,7 @@ class PPASTVisitor(mini_ast.ASTVisitor):
 
    
     def visit_type(self, type_: type_ast.Type, indent=0):
-        return "type?"
+        return "weird type"
 
     def visit_int_type(self, int_type: type_ast.IntType, indent=0):
         return "int"
@@ -103,13 +116,13 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         return "struct " + struct_type.name.id
     
     def visit_return_type_real(self, return_type_real: type_ast.ReturnTypeReal, indent=0):
-        return "type?"
+        return return_type_real.type_.accept(self)
     
     def visit_return_type_void(self, return_type_void, indent=0) -> mini_ast.Any:
         return "void"
 
     def visit_statement(self, statement: statement_ast.Statement, indent=0):
-        pass
+        return "weird statement"
         
     def visit_assignment_statement(self, assignment_statement: statement_ast.AssignmentStatement, indent=0):
         stmt_str = f"{self.fmt_statement("Assignment")} " + self.fmt_line(assignment_statement.linenum) + "\n"
@@ -200,7 +213,7 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         return stmt_str
 
     def visit_expression(self, expression: expression_ast.Expression, indent=0):
-        return "??expression"
+        return "weird expression"
     
     def visit_dot_expression(self, dot_expression: expression_ast.DotExpression, indent=0):
         dot_str = "Dot expression\n"
@@ -218,8 +231,7 @@ class PPASTVisitor(mini_ast.ASTVisitor):
 
     def visit_identifier_expression(self, identifier_expression: expression_ast.IdentifierExpression, indent=0):
         return self.fmt_id(identifier_expression.id)
-        pass
-
+    
     def visit_new_expression(self, new_expression: expression_ast.NewExpression, indent=0):
         new_str = "New " + new_expression.id.accept(self)
         return new_str
@@ -234,14 +246,6 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         return self.fmt_literal(f"{integer_expression.value}")
 
     def visit_invocation_expression(self, invocation_expression: expression_ast.InvocationExpression, indent=0):
-
-        # invocation_str = invocation_expression.name.accept(self) + "("
-        # if len(invocation_expression.arguments) > 0:
-        #     for arg in invocation_expression.arguments:
-        #         invocation_str += arg.accept(self) + ", "
-        #     invocation_str = invocation_str[:-2] #delete last comma
-        # invocation_str += ")"
-        # self.prefix_in()
         invocation_str = f"Invocation {self.fmt_line(invocation_expression.linenum)}\n"
         self.prefix_in()
         invocation_str += self.prefix + self.CAT_STR + "Function: " + invocation_expression.name.accept(self) + "\n"
@@ -253,7 +257,6 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         if len(invocation_expression.arguments) > 0:
             invocation_str = invocation_str[:-1] #delete last newline
         self.prefix_out()
-        # self.prefix_out()
         self.prefix_out()
         return invocation_str
 
@@ -266,7 +269,6 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         return expr_str
 
     def visit_binary_expression(self, binary_expression: expression_ast.BinaryExpression, indent=0):
-
         # expr_str = f"Binary expression ({left_str} {binary_expression.operator.value} {right_str}) \n"
         expr_str = "Binary expression\n"
 
@@ -295,7 +297,8 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         self.prefix = self.prefix[:-4]
 
     def fmt_line(self, num):
-        return f"\033[90m[{num}]\033[00m"
+        GRAY: str = "\033[90m"
+        return f"{GRAY}[{num}]\033[00m"
 
     def fmt_header(self, s):
         UNDERLINE: str = "\033[4m"
@@ -314,5 +317,5 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         return BOLDCYAN + s + "\033[00m"
 
     def fmt_statement(self, s):
-        GREEN: str = "\033[0;32m"
+        GREEN: str = "\033[32m"
         return GREEN + s + "\033[00m"

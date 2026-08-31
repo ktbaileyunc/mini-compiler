@@ -3,3 +3,5 @@
 *.mini
 *.txt
 __pycache__
+benchmarks/
+*.code-workspace

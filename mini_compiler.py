@@ -8,7 +8,7 @@ import argparse
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="a compiler for Mini.")
-    parser.add_argument("file", help="name of input file")
+    parser.add_argument("file", help="name of Mini input file")
     parser.add_argument("-p", "--prettyprint", action="store_true", help="turn on AST pretty printer")
     return parser.parse_args(argv)
 
