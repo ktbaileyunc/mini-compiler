@@ -100,8 +100,6 @@ class PPASTVisitor(mini_ast.ASTVisitor):
 
         self.prefix_out()
         return function_str
-        pass
-
    
     def visit_type(self, type_: type_ast.Type, indent=0):
         return "weird type"

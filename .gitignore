@@ -5,3 +5,10 @@
 __pycache__
 benchmarks/
 *.code-workspace
+
+# antlr-generated files
+*.interp
+*.tokens
+MiniParser.py
+MiniVisitor.py
+MiniLexer.py
