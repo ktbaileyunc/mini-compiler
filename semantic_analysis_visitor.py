@@ -126,7 +126,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. only structs can be assigned null. #{assignment_statement.linenum}")
         #otherwise, types have to match
         elif type(target_type) != type(source_type):
-            self.errors.append(f"ERROR. {source_type.accept(self)} cannot be assigned to {target_type.accept(self)}. #{assignment_statement.linenum}")
+            self.errors.append(f"ERROR. {source_type.accept(self)} cannot be assigned to {target_type.accept(self) if target_type else "null"}. #{assignment_statement.linenum}")
         else:
             return
 

@@ -30,6 +30,9 @@ def main(argv):
         mini_ast_visitor = MiniToASTVisitor()
         mini_ast = mini_ast_visitor.visitProgram(program_ctx)
         print("AST created.")
+        pp_visitor = PPASTVisitor()
+        pp_str = mini_ast.accept(pp_visitor)
+        print(pp_str)
         if args.prettyprint:
             """Pretty print AST.
             Milestone 0: Implement this visitor"""
