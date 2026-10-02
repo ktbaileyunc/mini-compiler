@@ -20,7 +20,7 @@ class SymTab:
     data: dict[str, SymTabEntry]
 
     def __repr__(self):
-        return f"\nSymbol Table: {self.name}\nParent: {self.parent.name if self.parent is not None else "none"}\nContents:\n{self.data}\n"
+        return f"\nSymbol Table: {self.name}\nParent: {self.parent.name if self.parent is not None else 'none'}\nContents:\n{self.data}\n"
 
 class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     errors: list[str] = []
@@ -44,10 +44,10 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         # check main
         if ("main" not in global_symtab.data):
             self.errors.append(f"ERROR. main function not declared. #0")
-        elif not global_symtab.data["main"].func:
-            self.errors.append(f"ERROR. main is not declared as a function. #{global_symtab.data["main"].line_num}")
+        elif not global_symtab.data['main'].func:
+            self.errors.append(f"ERROR. main is not declared as a function. #{global_symtab.data['main'].line_num}")
         elif not isinstance(global_symtab.data["main"].type, type_ast.IntType):
-            self.errors.append(f"ERROR. main must return an int. #{global_symtab.data["main"].line_num}")
+            self.errors.append(f"ERROR. main must return an int. #{global_symtab.data['main'].line_num}")
 
         #create symbol table for each defined function
         #symbol table for each struct?
