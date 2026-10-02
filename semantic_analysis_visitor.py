@@ -119,16 +119,21 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         source_type = assignment_statement.source.get_type(self)
 
         if isinstance(target_type, type_ast.NotDeclaredType) or isinstance(source_type, type_ast.NotDeclaredType):
-            return 
+            return #already caught when visiting expr
+
+        if not target_type:
+            self.errors.append(f"ERROR. target cannot be null. #{assignment_statement.linenum}")
         
         #only acceptable mismatch: null and struct
-        if not source_type and not (isinstance(target_type,type_ast.StructType)):
-            self.errors.append(f"ERROR. only structs can be assigned null. #{assignment_statement.linenum}")
+        elif not source_type:
+            if not (isinstance(target_type,type_ast.StructType)):
+                self.errors.append(f"ERROR. only structs can be assigned null. #{assignment_statement.linenum}")
+            else:
+                return
         #otherwise, types have to match
         elif type(target_type) != type(source_type):
-            self.errors.append(f"ERROR. {source_type.accept(self)} cannot be assigned to {target_type.accept(self) if target_type else 'null'}. #{assignment_statement.linenum}")
-        else:
-            return
+            self.errors.append(f"ERROR. {source_type.accept(self)} cannot be assigned to {target_type.accept(self)}. #{assignment_statement.linenum}")
+
 
     def visit_block_statement(self, block_statement: statement_ast.BlockStatement) -> Any:
         """Visit a statement_ast.BlockStatement node."""
