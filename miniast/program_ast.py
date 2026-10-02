@@ -3,9 +3,9 @@ from miniast import mini_ast, type_ast, statement_ast, expression_ast
 class Declaration(mini_ast.MiniASTNode):
     """Declares variables in a .mini AST."""
     
-    def __init__(self, linenum: int, type: type_ast.Type, name: expression_ast.IdentifierExpression):
+    def __init__(self, linenum: int, typed: type_ast.Type, name: expression_ast.IdentifierExpression):
         self.linenum = linenum
-        self.type = type
+        self.type = typed
         self.name = name
 
     def accept(self, visitor: mini_ast.ASTVisitor):
@@ -13,8 +13,8 @@ class Declaration(mini_ast.MiniASTNode):
 
 class TypeDeclaration(mini_ast.MiniASTNode):
     """Declares structs in a .mini AST."""
-    
-    def __init__(self, linenum: int, name: expression_ast.IdentifierExpression, fields: list[Declaration]):
+    def __init__(self, linenum: int, name: expression_ast.IdentifierExpression,
+        fields: list[Declaration]):
         self.linenum = linenum
         self.name = name
         self.fields = fields

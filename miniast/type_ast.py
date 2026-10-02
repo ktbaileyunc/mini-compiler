@@ -1,7 +1,7 @@
 from miniast import mini_ast, expression_ast
 
 class Type(mini_ast.MiniASTNode):
-    #def accept(self, visitor: mini_ast.ASTVisitor):
+    # def accept(self, visitor: mini_ast.ASTVisitor):
     #    return visitor.visit_type(self)
     pass
 

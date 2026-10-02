@@ -101,7 +101,7 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         self.prefix_out()
         return function_str
    
-    def visit_type(self, type_: type_ast.Type):
+    def visit_type(self, _type_: type_ast.Type):
         return "weird type"
 
     def visit_int_type(self, int_type: type_ast.IntType):
@@ -119,20 +119,19 @@ class PPASTVisitor(mini_ast.ASTVisitor):
     def visit_return_type_void(self, return_type_void) -> mini_ast.Any:
         return "void"
 
-    def visit_statement(self, statement: statement_ast.Statement):
+    def visit_statement(self, _statement: statement_ast.Statement):
         return "weird statement"
         
     def visit_assignment_statement(self, assignment_statement: statement_ast.AssignmentStatement):
-        stmt_str = f"{self.fmt_statement("Assignment")} " + self.fmt_line(assignment_statement.linenum) + "\n"
+        stmt_str = f"{self.fmt_statement('Assignment')} " + self.fmt_line(assignment_statement.linenum) + "\n"
         self.prefix_in()
         stmt_str += self.prefix + self.CAT_STR + "Target: " + assignment_statement.target.accept(self) + "\n"
         stmt_str += self.prefix + self.CAT_STR + "Source: " + assignment_statement.source.accept(self)
         self.prefix_out()
         return stmt_str
-        pass
 
     def visit_conditional_statement(self, conditional_statement: statement_ast.ConditionalStatement):
-        stmt_str = f"{self.fmt_statement("Conditional")} " + self.fmt_line(conditional_statement.linenum) + "\n"
+        stmt_str = f"{self.fmt_statement('Conditional')} " + self.fmt_line(conditional_statement.linenum) + "\n"
         self.prefix_in()
         stmt_str += self.prefix + self.CAT_STR + "Guard: " + conditional_statement.guard.accept(self) + "\n"
         stmt_str += self.prefix + self.CAT_STR + "Then-block: " + conditional_statement.then_block.accept(self) + "\n"
@@ -142,10 +141,9 @@ class PPASTVisitor(mini_ast.ASTVisitor):
             stmt_str += self.prefix + self.CAT_STR + "Else-block: " + conditional_statement.else_block.accept(self) 
         self.prefix_out()
         return stmt_str
-        pass
 
     def visit_block_statement(self, block_statement: statement_ast.BlockStatement):
-        stmt_str = f"{self.fmt_statement("Block")} " + self.fmt_line(block_statement.linenum) + "\n"
+        stmt_str = f"{self.fmt_statement('Block')} " + self.fmt_line(block_statement.linenum) + "\n"
         self.prefix_in()
         stmt_str += self.prefix + self.CAT_STR + "Statements: \n"
         self.prefix_in()
@@ -158,7 +156,7 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         return stmt_str
 
     def visit_while_statement(self, while_statement: statement_ast.WhileStatement):
-        stmt_str = f"{self.fmt_statement("While")} " + self.fmt_line(while_statement.linenum) + "\n"
+        stmt_str = f"{self.fmt_statement('While')} " + self.fmt_line(while_statement.linenum) + "\n"
         self.prefix_in()
         stmt_str += self.prefix + self.CAT_STR + "Guard: " + while_statement.guard.accept(self) + "\n"
         stmt_str += self.prefix + self.CAT_STR + "Body: " + while_statement.body.accept(self)
@@ -166,51 +164,47 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         return stmt_str
 
     def visit_delete_statement(self, delete_statement: statement_ast.DeleteStatement):
-        stmt_str = f"{self.fmt_statement("Delete")} " + self.fmt_line(delete_statement.linenum) + "\n"
+        stmt_str = f"{self.fmt_statement('Delete')} " + self.fmt_line(delete_statement.linenum) + "\n"
         self.prefix_in()
         stmt_str += self.prefix + self.CAT_STR + "Expression: " + delete_statement.expression.accept(self)
         self.prefix_out()
         
         return stmt_str
-        pass
 
     def visit_invocation_statement(self, invocation_statement: statement_ast.InvocationStatement):
-        stmt_str = f"{self.fmt_statement("Invocation")}: " +invocation_statement.expression.accept(self)
+        stmt_str = f"{self.fmt_statement('Invocation')}: " +invocation_statement.expression.accept(self)
         return stmt_str
-        pass
 
     def visit_println_statement(self, println_statement: statement_ast.PrintLnStatement):
-        stmt_str = f"{self.fmt_statement("Println")} " + self.fmt_line(println_statement.linenum) + "\n"
+        stmt_str = f"{self.fmt_statement('Println')} " + self.fmt_line(println_statement.linenum) + "\n"
         self.prefix_in()
         stmt_str += self.prefix + self.CAT_STR + "Expression: " + println_statement.expression.accept(self)
         self.prefix_out()
         return stmt_str
-        pass
 
     def visit_print_statement(self, print_statement: statement_ast.PrintStatement):
-        stmt_str = f"{self.fmt_statement("Print")} " + self.fmt_line(print_statement.linenum) + "\n"
+        stmt_str = f"{self.fmt_statement('Print')} " + self.fmt_line(print_statement.linenum) + "\n"
         self.prefix_in()
         stmt_str += self.prefix + self.CAT_STR + "Expression: " + print_statement.expression.accept(self)
         self.prefix_out()
         return stmt_str
-        pass
 
     def visit_return_empty_statement(self, return_empty_statement: statement_ast.ReturnEmptyStatement):
-        stmt_str = f"{self.fmt_statement("Return")}: None " + self.fmt_line(return_empty_statement.linenum)
+        stmt_str = f"{self.fmt_statement('Return')}: None " + self.fmt_line(return_empty_statement.linenum)
         
         return stmt_str
 
     def visit_return_statement(self, return_statement: statement_ast.ReturnStatement):
-        if return_statement.expression == None:
+        if return_statement.expression is None:
             stmt_str = self.visit_return_empty_statement(return_statement)
         else: 
-            stmt_str = f"{self.fmt_statement("Return")} " + self.fmt_line(return_statement.linenum) + "\n"
+            stmt_str = f"{self.fmt_statement('Return')} " + self.fmt_line(return_statement.linenum) + "\n"
             self.prefix_in()
             stmt_str += self.prefix + self.CAT_STR + "Expression: " + return_statement.expression.accept(self)
             self.prefix_out()
         return stmt_str
 
-    def visit_expression(self, expression: expression_ast.Expression):
+    def visit_expression(self, _expression: expression_ast.Expression):
         return "weird expression"
     
     def visit_dot_expression(self, dot_expression: expression_ast.DotExpression):
@@ -243,7 +237,8 @@ class PPASTVisitor(mini_ast.ASTVisitor):
     def visit_integer_expression(self, integer_expression: expression_ast.IntegerExpression):
         return self.fmt_literal(f"{integer_expression.value}")
 
-    def visit_invocation_expression(self, invocation_expression: expression_ast.InvocationExpression):
+    def visit_invocation_expression(self,
+        invocation_expression: expression_ast.InvocationExpression):
         invocation_str = f"Invocation {self.fmt_line(invocation_expression.linenum)}\n"
         self.prefix_in()
         invocation_str += self.prefix + self.CAT_STR + "Function: " + invocation_expression.name.accept(self) + "\n"
@@ -251,7 +246,7 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         invocation_str += (" none\n" if len(invocation_expression.arguments) == 0 else"\n")
         self.prefix_in()
         for arg in invocation_expression.arguments:
-                invocation_str += self.prefix + self.CHILD_STR + arg.accept(self) + "\n"
+            invocation_str += self.prefix + self.CHILD_STR + arg.accept(self) + "\n"
         if len(invocation_expression.arguments) > 0:
             invocation_str = invocation_str[:-1] #delete last newline
         self.prefix_out()
@@ -278,7 +273,7 @@ class PPASTVisitor(mini_ast.ASTVisitor):
         self.prefix_out()
         return expr_str
 
-    def visit_lvalue(self, lvalue: lvalue_ast.LValue):
+    def visit_lvalue(self, _lvalue: lvalue_ast.LValue):
         return "Lvalue"
         
     def visit_lvalue_dot(self, lvalue_dot: lvalue_ast.LValueDot):
