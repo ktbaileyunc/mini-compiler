@@ -20,6 +20,9 @@ class LValueDot(LValue):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_lvalue_dot(self)
 
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return visitor.get_lvalue_dot_type(self)
+
 class LValueID(LValue):
     """An ID for the LValue in a .mini AST."""
 
@@ -29,3 +32,6 @@ class LValueID(LValue):
 
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_lvalue_id(self)
+
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return visitor.get_lvalue_type(self)

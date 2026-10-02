@@ -1,9 +1,11 @@
+from pprint import pprint
 import sys
 from antlr4 import *
 from MiniLexer import MiniLexer
 from MiniParser import MiniParser
 from mini_ast_visitor import MiniToASTVisitor
 from pretty_print_ast_visitor import PPASTVisitor
+from semantic_analysis_visitor import SemAnalysisASTVisitor
 import argparse
 
 def parse_args(argv):
@@ -37,6 +39,10 @@ def main(argv):
             print("Done pretty printing.")
         else:
             print("Use flag -p to pretty print AST.")
+        symtabs, errors = mini_ast.accept(SemAnalysisASTVisitor())
+        print(*symtabs,sep="-----------------")
+        print(*errors, sep="\n")
+        print(f"ERRORS FOUND {len(errors)}")
 
 if __name__ == '__main__':
     main(sys.argv)

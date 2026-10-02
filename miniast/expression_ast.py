@@ -1,5 +1,5 @@
 from enum import Enum
-from miniast import mini_ast
+from miniast import mini_ast, type_ast
 
 class Operator(Enum):
     TIMES = "*"
@@ -34,6 +34,9 @@ class IdentifierExpression(Expression):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_identifier_expression(self)
 
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return visitor.get_identifier_type(self)
+
 class DotExpression(Expression):
     """The Expression for dotted names in a .mini AST."""
 
@@ -45,6 +48,9 @@ class DotExpression(Expression):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_dot_expression(self)
 
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return visitor.get_dot_expression_type(self)
+
 class FalseExpression(Expression):
     """The Expression for False in a .mini AST."""
 
@@ -54,6 +60,9 @@ class FalseExpression(Expression):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_false_expression(self)
 
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+            return type_ast.BoolType()
+
 class TrueExpression(Expression):
     """The Expression for True in a .mini AST."""
 
@@ -62,6 +71,9 @@ class TrueExpression(Expression):
 
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_true_expression(self)
+
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return type_ast.BoolType()
 
 class NewExpression(Expression):
     """The Expression to allocate a new struct in a .mini AST."""
@@ -73,6 +85,9 @@ class NewExpression(Expression):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_new_expression(self)
 
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return visitor.get_new_expression_type(self)
+
 class NullExpression(Expression):
     """The Expression for a null value in a .mini AST."""
 
@@ -81,6 +96,9 @@ class NullExpression(Expression):
 
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_null_expression(self)
+
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return None
 
 class ReadExpression(Expression):
     """The Expression to read from stdin in a .mini AST."""
@@ -91,6 +109,9 @@ class ReadExpression(Expression):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_read_expression(self)
 
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return type_ast.IntType()
+
 class IntegerExpression(Expression):
     """The Expression for an int in a .mini AST."""
 
@@ -100,6 +121,9 @@ class IntegerExpression(Expression):
 
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_integer_expression(self)
+
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return type_ast.IntType()
 
 class InvocationExpression(Expression):
     """The Expression for a function call in a .mini AST."""
@@ -112,6 +136,8 @@ class InvocationExpression(Expression):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_invocation_expression(self)
 
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return visitor.get_function_invocation_type(self)
 
 # The java version has a separate Create method that takes in a string as an operator. I just do it all here in the init.
 class UnaryExpression(Expression):
@@ -138,6 +164,9 @@ class UnaryExpression(Expression):
 
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_unary_expression(self)
+
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+        return visitor.get_unary_expression_type(self)
 
 
 # The java version has a separate Create method that takes in a string as an operator. I just do it all here in the init.
@@ -186,3 +215,6 @@ class BinaryExpression(Expression):
 
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_binary_expression(self)
+
+    def get_type(self, visitor: mini_ast.ASTVisitor):
+            return visitor.get_binary_expression_type(self)

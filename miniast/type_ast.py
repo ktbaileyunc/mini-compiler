@@ -40,3 +40,6 @@ class ReturnTypeReal(ReturnType):
 class ReturnTypeVoid(ReturnType):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_return_type_void(self)
+
+class NotDeclaredType(Type):
+    pass
