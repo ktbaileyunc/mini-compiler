@@ -111,7 +111,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             else:
                 self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.linenum)
 
-            #todo: if it's a struct create a new symbol table and add the fields
 
     def valid_struct_type(self, declaration: program_ast.Declaration):
         # print("what!!")
@@ -432,9 +431,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         pass
 
     def get_identifier_type(self, identifier: expression_ast.IdentifierExpression) -> Any:
-        #todo: structure type must be defined
-        #when comparing types, struct type must be the same (ie you can't have operators between two diff struct types
-        # print('looking for',identifier.id,"in",self.current.name)
+        #todo: structure type must be defined but this should be checked in the dot expression part
         if identifier.id in self.current.data:
             return self.current.data[identifier.id].type
         elif identifier.id in self.global_symtab.data:
@@ -539,7 +536,10 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
         struct_name = left_type.name.id
         if struct_name not in self.global_symtab.data or self.global_symtab.data[struct_name].fields is None:
-            self.errors.append(f"ERROR. struct type {struct_name} has not been declared. #{linenum}") #todo: check if valid struct (like make sure linenum of decl is before this linenum?)
+            self.errors.append(f"ERROR. struct type {struct_name} has not been declared. #{linenum}") 
+            return type_ast.NotDeclaredType()
+        elif self.global_symtab.data[struct_name].line_num > linenum:
+            self.errors.append(f"ERROR. struct type {struct_name} has not been declared. #{linenum}")
             return type_ast.NotDeclaredType()
 
         fields = self.global_symtab.data[struct_name].fields
