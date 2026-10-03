@@ -312,7 +312,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if isinstance(self.current.expected_return_type, type_ast.ReturnTypeVoid):
             self.errors.append(f"ERROR. expected void return. #{return_statement.linenum}")
         elif not self.check_type_equality(self.current.expected_return_type, given_ret_type):
-            self.errors.append(f"ERROR. expected {self.current.expected_return_type.accept(self)} return type, got {given_ret_type.accept(self)}. #{return_statement.linenum}")
+            self.errors.append(f"ERROR. expected {self.current.expected_return_type} return type, got {given_ret_type}. #{return_statement.linenum}")
 
     def visit_dot_expression(self, dot_expression: expression_ast.DotExpression) -> Any:
         """Visit an expression_ast.DotExpression node"""
