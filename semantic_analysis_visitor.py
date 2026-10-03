@@ -395,7 +395,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                     continue
                 # print("TYPECHECK",param.type, arg.get_type(self))
                 if not self.check_type_equality(param.type, arg.get_type(self)):
-                    self.errors.append(f"ERROR. parameter {param.name.id} should be an {param.type}. #{arg.linenum}")
+                    self.errors.append(f"ERROR. parameter {param.name.id} to function {function_name.id} should be an {param.type}. #{arg.linenum}")
 
     def visit_unary_expression(self, unary_expression: expression_ast.UnaryExpression) -> Any:
         """Visit an expression_ast.UnaryExpression node."""
