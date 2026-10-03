@@ -122,7 +122,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             #add fields to symbol table entry
             for field in type_declaration.fields:
                 if field.name.id in [f.name.id for f in self.current.data[type_declaration.name.id].fields]:
-                    self.errors.append(f"ERROR. {field.name.id} in {type_declaration.name.id} already declared. #{field.linenum}")
+                    self.errors.append(f"ERROR. {field.name.id} field in {type_declaration.name.id} already declared. #{field.linenum}")
                 else:
                     #typecheck fields (primitive or prev declared struct)
                     if isinstance(field.type,type_ast.BoolType) or isinstance(field.type,type_ast.IntType):
@@ -282,7 +282,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if isinstance(self.current.expected_return_type, type_ast.ReturnTypeVoid):
             self.errors.append(f"ERROR. expected void return. #{return_statement.linenum}")
         elif not self.check_type_equality(self.current.expected_return_type, given_ret_type):
-            self.errors.append(f"ERROR. expected {self.current.expected_return_type} return type, got {given_ret_type}. #{return_statement.linenum}")
+            self.errors.append(f"ERROR. {self.current.name} expects {self.current.expected_return_type} return type but got {given_ret_type}. #{return_statement.linenum}")
 
     def visit_dot_expression(self, dot_expression: expression_ast.DotExpression) -> Any:
         """Visit an expression_ast.DotExpression node"""
@@ -435,12 +435,12 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. type mismatch in binary expression. #{expression.linenum}")
         elif op_type and not (isinstance(left_type, type(op_type)) and isinstance(right_type, type(op_type))):
             bad_type = left_type if not isinstance(left_type, type(op_type)) else right_type
-            self.errors.append(f"ERROR. {bad_type} can't be used with {expression.operator.name}. #{expression.linenum}")
+            self.errors.append(f"ERROR. {bad_type} can't be used with {expression.operator.value}. #{expression.linenum}")
         elif not op_type:
             if isinstance(left_type, type_ast.BoolType):
-                self.errors.append(f"ERROR. bool can't be used with {expression.operator.name}. #{expression.linenum}")
+                self.errors.append(f"ERROR. bool can't be used with {expression.operator.value}. #{expression.linenum}")
             elif isinstance(right_type, type_ast.BoolType):
-                self.errors.append(f"ERROR. bool can't be used with {expression.operator.name}. #{expression.linenum}")
+                self.errors.append(f"ERROR. bool can't be used with {expression.operator.value}. #{expression.linenum}")
             elif not left_type and not isinstance(right_type, type_ast.StructType):
                 self.errors.append(f"ERROR. null can't be compared to non-struct. #{expression.linenum}")
             elif not right_type and not isinstance(left_type, type_ast.StructType):
@@ -463,7 +463,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if isinstance(operand_type, type_ast.NotDeclaredType):
             return operator_type
         if operator_type and not isinstance(operand_type,type(operator_type)):
-            self.errors.append(f"ERROR. {operand_type} can't be used with {expression.operator.name}. #{expression.linenum}")
+            self.errors.append(f"ERROR. {operand_type} can't be used with {expression.operator.value}. #{expression.linenum}")
         return self.unary_result_type(expression)
     
     def get_dot_expression_type(self, expression: expression_ast.DotExpression) -> Any:
