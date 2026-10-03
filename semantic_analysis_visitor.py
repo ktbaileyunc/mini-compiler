@@ -378,6 +378,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 arg_type = arg.get_type(self)
                 if isinstance(arg_type, type_ast.NotDeclaredType):
                     continue
+                print("TYPECHECK",param.type, arg.get_type(self))
                 if not self.check_type_equality(param.type, arg.get_type(self)):
                     self.errors.append(f"ERROR. parameter {param.name.id} should be an {param.type}. #{arg.linenum}")
 

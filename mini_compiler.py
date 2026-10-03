@@ -33,7 +33,7 @@ def main(argv):
         print("AST created.")
 
         """[optional] Pretty print AST."""
-        if True:
+        if args.prettyprint:
             pp_visitor = PPASTVisitor()
             pp_str = mini_ast.accept(pp_visitor)
             print(pp_str)
@@ -43,7 +43,7 @@ def main(argv):
         symtabs, errors = mini_ast.accept(SemAnalysisASTVisitor())
 
         """[optional] pretty print symbol tables."""
-        if True:
+        if args.symtab:
             print(*symtabs,sep="\n===========")
 
         """Print errors."""
