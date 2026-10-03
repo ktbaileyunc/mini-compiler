@@ -588,7 +588,17 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         return type_ast.NotDeclaredType()
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
-        return new_expression.id.get_type(self)
+        name = new_expression.id.id
+        if name not in self.global_symtab.data:
+            self.errors.append(f"ERROR. struct type {name} has not been declared. #{new_expression.linenum}")
+            return type_ast.NotDeclaredType()
+        elif self.global_symtab.data[name].line_num > new_expression.linenum:
+            self.errors.append(f"ERROR. struct type {name} is not in scope yet. #{new_expression.linenum}")
+            return type_ast.NotDeclaredType()
+        elif self.global_symtab.data[name].fields is None:
+            self.errors.append(f"ERROR. {name} is not a struct type. #{new_expression.linenum}")
+            return type_ast.NotDeclaredType()
+        return self.global_symtab.data[name].type
 
     def check_type_equality(self, left_type: type_ast.Type, right_type: type_ast.Type):
         match left_type:
