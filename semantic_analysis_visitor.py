@@ -385,7 +385,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                         if not isinstance(param.type,type_ast.StructType):
                             self.errors.append(f"ERROR. parameter {param.name.id} can't be null. #{arg.linenum}")
                     if not self.check_type_equality(param.type, arg_type):
-                        self.errors.append(f"ERROR. parameter {param.name.id} to function {function.id} should be an {param.type}. #{arg.linenum}")
+                        self.errors.append(f"ERROR. parameter {param.name.id} to function {function.name.id} should be an {param.type}. #{arg.linenum}")
             return self.global_symtab.data[function.name.id].type
         else:
             self.errors.append(f"ERROR. {function.name.id} not declared. #{function.linenum}")
