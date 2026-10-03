@@ -369,6 +369,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {function_name.id} is called before it is defined. #{invocation_expression.linenum}")
         else: #valid func
             expected_params = list(self.global_symtab.data[function_name.id].params.values())
+            print("function",function_name.id,expected_params)
 
             #typecheck arguments + check # of arguments
             if len(expected_params) != len(invocation_expression.arguments):
