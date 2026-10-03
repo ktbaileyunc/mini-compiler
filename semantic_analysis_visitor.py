@@ -22,10 +22,11 @@ class SymTab:
     name: str
     parent: SymTab | None
     data: dict[str, SymTabEntry] 
-    struct_namespace: bool = False
+    # struct_namespace: bool = False
+    valid_return: bool = False
 
     def __repr__(self):
-        return f"\nSymbol Table: {self.name}{'(struct)' if self.struct_namespace else ''}\nParent: {self.parent.name if self.parent is not None else 'none'}\nContents:\n{self.data}\n"
+        return f"\nSymbol Table: {self.name}\nParent: {self.parent.name if self.parent is not None else 'none'}\nContents:\n{self.data}\n"
 
 class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     errors: list[str] = []
@@ -56,8 +57,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         elif not isinstance(self.current.data["main"].type, type_ast.IntType):
             self.errors.append(f"ERROR. main must return an int. #{self.current.data['main'].line_num}")
 
-        #create symbol table for each defined function
-        #symbol table for each struct?
         return self.symtabs, self.errors
 
     def visit_declaration(self, declaration: program_ast.Declaration) -> Any:
@@ -70,15 +69,16 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 struct_loc = self.valid_struct_type(declaration)
                 if struct_loc:
                     #create new symtab for declared struct
-                    struct_symtab = SymTab(name=declaration.name.id,parent=self.current,data={},struct_namespace=True)
-                    self.symtabs.append(struct_symtab)
+                    # struct_symtab = SymTab(name=declaration.name.id,parent=self.current,data={},struct_namespace=True)
+                    # self.symtabs.append(struct_symtab)
 
-                    #add variable to current symtab
+                    # #add variable to current symtab
                     self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum)
 
-                    #add fields to new symtab
-                    for field, decl in struct_loc.data[declaration.type.name.id].fields.items():
-                        struct_symtab.data[field] = SymTabEntry(decl.type, decl.type.accept(self),line_num=decl.linenum)
+                    # #add fields to new symtab
+                    # for field, decl in struct_loc.data[declaration.type.name.id].fields.items():
+                    #     struct_symtab.data[field] = SymTabEntry(decl.type, decl.type.accept(self),line_num=decl.linenum)
+                    pass
             else:
                 self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum)
 
@@ -153,6 +153,28 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             stmt.accept(self)
 
         #check that return stmt (last stmt) matches return type? or just make sure last stmt was a return stmt since will check return type when visiting return stmt
+        #todo: cant check if last statement was return because returns could be in if-else blocks w no toplevel return...
+        #also, moving return typechecking to visit return :P
+        #maybe have flag for valid return? set to true inside cond, and also if last statement is return
+        # if isinstance(function.body[-1], statement_ast.ReturnEmptyStatement):
+        #     self.current.valid_return=True
+        # elif isinstance(function.body[-1], statement_ast.ReturnStatement):
+        #     self.current.valid_return=True
+
+        # if not self.current.valid_return:
+        #     self.errors.append(f"ERROR. function does not return. #{function.body[-1].linenum}")
+
+        if isinstance(function.body[-1], statement_ast.ReturnEmptyStatement):
+            if not isinstance(function.ret_type, type_ast.ReturnTypeVoid):
+                self.errors.append(f"ERROR. unexpected void return. #{function.body[-1].linenum}")
+        elif isinstance(function.body[-1], statement_ast.ReturnStatement):
+            given_ret_type = function.body[-1].expression.get_type(self)
+            if isinstance(function.ret_type, type_ast.ReturnTypeVoid):
+                self.errors.append(f"ERROR. expected void return. #{function.body[-1].linenum}")
+            elif not self.check_type_equality(function.ret_type, given_ret_type):
+                self.errors.append(f"ERROR. expected {function.ret_type.accept(self)} return type, got {given_ret_type.accept(self)}. #{function.body[-1].linenum}")
+        else:
+            self.errors.append(f"ERROR. last statement in function should be return. #{function.body[-1].linenum}")
         self.current = func_symtab.parent
         pass
 
@@ -256,7 +278,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def visit_return_statement(self, return_statement: statement_ast.ReturnStatement) -> Any:
         """Visit a statement_ast.ReturnStatement node."""
         pass
-
     def visit_dot_expression(self, dot_expression: expression_ast.DotExpression) -> Any:
         """Visit an expression_ast.DotExpression node"""
         pass
@@ -461,7 +482,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
         #check if structure type is defined in get id type method?
-        print("new type is",new_expression.id.get_type(self))#how to get to the struct type? Idk
+        #print("new type is",new_expression.id.get_type(self))#how to get to the struct type? Idk
         #honestly probably makes sense to return strings instead for all the get type methods bc will check in parsing for conflicts
         #or add method to compare types tbh
         return new_expression.id.get_type(self)

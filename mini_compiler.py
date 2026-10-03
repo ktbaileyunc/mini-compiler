@@ -12,6 +12,7 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(description="a compiler for Mini.")
     parser.add_argument("file", help="name of Mini input file")
     parser.add_argument("-p", "--prettyprint", action="store_true", help="turn on AST pretty printer")
+    parser.add_argument("-s","--symtab",action="store_true",help="print symbol tables")
     return parser.parse_args(argv)
 
 def main(argv):
@@ -30,20 +31,22 @@ def main(argv):
         mini_ast_visitor = MiniToASTVisitor()
         mini_ast = mini_ast_visitor.visitProgram(program_ctx)
         print("AST created.")
-        # pp_visitor = PPASTVisitor()
-        # pp_str = mini_ast.accept(pp_visitor)
-        # print(pp_str)
+
+        """[optional] Pretty print AST."""
         if args.prettyprint:
-            """Pretty print AST.
-            Milestone 0: Implement this visitor"""
             pp_visitor = PPASTVisitor()
             pp_str = mini_ast.accept(pp_visitor)
             print(pp_str)
             print("Done pretty printing.")
-        else:
-            print("Use flag -p to pretty print AST.")
+
+        """Create symbol tables."""
         symtabs, errors = mini_ast.accept(SemAnalysisASTVisitor())
-        print(*symtabs,sep="-----------------")
+
+        """[optional] pretty print symbol tables."""
+        if args.symtab:
+            print(*symtabs,sep="\n===========")
+
+        """Print errors."""
         print(*errors, sep="\n")
         print(f"ERRORS FOUND {len(errors)}")
 
