@@ -11,11 +11,11 @@ class SymTabEntry:
     line_num: int
     func: bool = False
     fields: dict[str, program_ast.Declaration] | None = None
-    inst_fields: SymTab | None = None
-    undeclared_field: bool = False
+    # inst_fields: SymTab | None = None
+    # undeclared_field: bool = False
 
     def __repr__(self):
-        return f"type: {self.type_str} | line num: {self.line_num}{' | func' if self.func else ''}{f' | fields: {self.fields}' if self.fields else ''}{f' | symtab/fields: {self.inst_fields.name}' if self.inst_fields else ''}{' | undecl' if self.undeclared_field else ''}\n"
+        return f"type: {self.type_str} | line num: {self.line_num}{' | func' if self.func else ''}{f' | fields: {self.fields}' if self.fields else ''}\n"
 
 @dataclass
 class SymTab:
@@ -31,9 +31,11 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     errors: list[str] = []
     symtabs: list[SymTab] = []
     current: SymTab = None
+    global_symtab: SymTab = None
 
     def visit_program(self, program: program_ast.Program):
         global_symtab = SymTab(name="global", parent=None, data={})
+        self.global_symtab = global_symtab
         self.current = global_symtab
 
         self.symtabs.append(global_symtab)
@@ -72,11 +74,11 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                     self.symtabs.append(struct_symtab)
 
                     #add variable to current symtab
-                    self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum, inst_fields=struct_symtab)
+                    self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum)
 
                     #add fields to new symtab
                     for field, decl in struct_loc.data[declaration.type.name.id].fields.items():
-                        struct_symtab.data[field] = SymTabEntry(decl.type, decl.type.accept(self),line_num=decl.linenum,undeclared_field=True)
+                        struct_symtab.data[field] = SymTabEntry(decl.type, decl.type.accept(self),line_num=decl.linenum)
             else:
                 self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum)
 
@@ -397,8 +399,11 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 return None
 
     def get_dot_expression_type(self, expression: expression_ast.DotExpression) -> Any:
-        pass
-
+        left_type = expression.left.get_type(self)
+        if isinstance(left_type, type_ast.NotDeclaredType):
+            return type_ast.NotDeclaredType()
+        return self.get_field_type(left_type, expression.id.id, expression.linenum)
+        
     def get_operator_type(self, op: expression_ast.Operator):
         match op:
             case expression_ast.Operator.TIMES:
@@ -432,33 +437,27 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if isinstance(left_type,type_ast.NotDeclaredType):
             return type_ast.NotDeclaredType()
         
+        return self.get_field_type(left_type, lvalue.id.id, lvalue.linenum)
+
+    def get_field_type(self, left_type: type_ast.Type, field_name: str, linenum: int):
+        if isinstance(left_type, type_ast.NotDeclaredType):
+            return type_ast.NotDeclaredType()
+
         if not isinstance(left_type, type_ast.StructType):
-            self.errors.append(f"ERROR. left side of dot access must be struct. #{lvalue.linenum}")
-            return type_ast.NotDeclaredType()
-        
-        root = self.current
-        while root.parent:
-            root = root.parent
-
-        if left_type.name.id not in root.data or root.data[left_type.name.id].fields is None:
-            self.errors.append(f"ERROR. struct type {left_type.name.id} has not been declared. #{lvalue.linenum}")
+            self.errors.append(f"ERROR. left side of dot access must be struct. #{linenum}")
             return type_ast.NotDeclaredType()
 
-        fields = root.data[left_type.name.id].fields
-        if lvalue.id.id not in fields:
-            self.errors.append(f"ERROR. {lvalue.id.id} is not a field of {left_type.name.id}. #{lvalue.linenum}")
+        struct_name = left_type.name.id
+        if struct_name not in self.global_symtab.data or self.global_symtab.data[struct_name].fields is None:
+            self.errors.append(f"ERROR. struct type {struct_name} has not been declared. #{linenum}") #todo: check if valid struct (like make sure linenum of decl is before this linenum?)
             return type_ast.NotDeclaredType()
 
-        return fields[lvalue.id.id].type
-
-        struct_def = root.data.get(left_type.name.id)
-
-        field = struct_def.fields.get(lvalue.id.id) if struct_def and struct_def.fields else None
-        if field is None:
-            self.errors.append(f"ERROR. {lvalue.id.id} is not a field of {left_type.name.id}. #{lvalue.linenum}")
+        fields = self.global_symtab.data[struct_name].fields
+        if field_name not in fields:
+            self.errors.append(f"ERROR. {field_name} is not a field of {struct_name}. #{linenum}")
             return type_ast.NotDeclaredType()
-        
-        return field.type
+
+        return fields[field_name].type
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
         #check if structure type is defined in get id type method?
