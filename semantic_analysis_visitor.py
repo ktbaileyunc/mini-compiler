@@ -92,7 +92,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if declaration.type.name.id not in self.current.data:
             if self.current.parent:
                 if declaration.type.name.id not in self.current.parent.data:
-                    self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
+                    self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared in parent. #{declaration.linenum}")
                     return None
                 else:
                     found_symtab = self.current.parent
