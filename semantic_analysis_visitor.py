@@ -371,23 +371,28 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {function_name.id} is called before it is defined. #{invocation_expression.linenum}")
         else: #valid func
             function_ref = self.global_symtab.data[function_name.id].function
+            expected_params = list(self.global_symtab.data[function_name.id].params.values())
+
+            #typecheck arguments + check # of arguments
+            if len(expected_params) != len(invocation_expression.arguments):
+                self.errors.append(f"ERROR. {function_name.id} expects {len(expected_params)} params but got {len(invocation_expression.arguments)}. #{invocation_expression.linenum}")
+            
+            for arg, param in zip(invocation_expression.arguments,expected_params):
+                arg_type = arg.get_type(self)
+                if isinstance(arg_type, type_ast.NotDeclaredType):
+                    continue
+                if not self.check_type_equality(param.type, arg.get_type(self)):
+                    self.errors.append(f"ERROR. parameter {param.name.id} should be an {param.type}. #{arg.linenum}")
+            
+            caller = self.current
             func_symtab = SymTab(function_name.id, parent=self.current, data={},expected_return_type=function_ref.ret_type)
             print(function_ref.ret_type)
             self.symtabs.append(func_symtab)
             self.current = func_symtab
 
-            expected_params = list(self.global_symtab.data[function_name.id].params.values())
-
-            if len(expected_params) != len(invocation_expression.arguments):
-                self.errors.append(f"ERROR. {function_name.id} expects {len(expected_params)} params but got {len(invocation_expression.arguments)}. #{invocation_expression.linenum}")
-            
-            for arg, param in zip(invocation_expression.arguments,expected_params):
-                if self.current.name == "main": #idk if this is possible?
-                    self.errors.append(f"ERROR. main cannot have any arguments. #{arg.linenum}")
-                if not self.check_type_equality(param.type, arg.get_type(self)):
-                    self.errors.append(f"ERROR. parameter {param.name.id} should be an {param.type}. #{arg.linenum}")
-                else:
-                    self.visit_declaration(param)
+            #adding params from function decl, not as passed in...
+            for param in expected_params:
+                self.visit_declaration(param)
 
             for local in function_ref.locals:
                 self.visit_declaration(local)
@@ -400,7 +405,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 if not self.valid_return(last_stmt):
                     self.errors.append(f"ERROR. function does not return. #{function_ref.linenum}")
 
-            self.current = func_symtab.parent
+            self.current = caller
 
     def visit_unary_expression(self, unary_expression: expression_ast.UnaryExpression) -> Any:
         """Visit an expression_ast.UnaryExpression node."""
@@ -456,8 +461,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         # print('looking for',identifier.id,"in",self.current.name)
         if identifier.id in self.current.data:
             return self.current.data[identifier.id].type
-        elif self.current.parent and identifier.id in self.current.parent.data:
-            return self.current.parent.data[identifier.id].type
+        elif identifier.id in self.global_symtab.data:
+            return self.global_symtab.data[identifier.id].type
         else:
             # print('didnt find',identifier.id)
             self.errors.append(f"ERROR. {identifier.id} not declared or not in scope. #{identifier.linenum}")
