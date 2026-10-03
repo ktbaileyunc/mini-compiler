@@ -36,6 +36,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     global_symtab: SymTab = None
 
     def visit_program(self, program: program_ast.Program):
+        self.errors = []
+        self.symtabs = []
+
         global_symtab = SymTab(name="global", parent=None, data={})
         self.global_symtab = global_symtab
         self.current = global_symtab
@@ -82,9 +85,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         for stmt in function.body:
             stmt.accept(self)
 
-        last_stmt = function.body[-1]
         if not isinstance(self.current.expected_return_type,type_ast.ReturnTypeVoid):
-            if not self.valid_return(last_stmt):
+            if len(function.body) == 0 or not self.valid_return(function.body[-1]):
                 self.errors.append(f"ERROR. function does not return. #{function.linenum}")
 
         self.current = self.global_symtab
@@ -96,55 +98,15 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         else:
             if isinstance(declaration.type, type_ast.StructType):
                 # print("it is a struct type")
-                struct_loc = self.valid_struct_type(declaration)
-                if struct_loc:
-                    #create new symtab for declared struct
-                    # struct_symtab = SymTab(name=declaration.name.id,parent=self.current,data={},struct_namespace=True)
-                    # self.symtabs.append(struct_symtab)
-
-                    # #add variable to current symtab
-                    self.current.data[declaration.name.id] = SymTabEntry(declaration.type,  declaration.linenum)
-
-                    # #add fields to new symtab
-                    # for field, decl in struct_loc.data[declaration.type.name.id].fields.items():
-                    #     struct_symtab.data[field] = SymTabEntry(decl.type, decl.type.accept(self),line_num=decl.linenum)
-                    pass
-            else:
-                self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.linenum)
+                self.valid_struct_type(declaration)
+            self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.linenum)
 
 
     def valid_struct_type(self, declaration: program_ast.Declaration):
-        # print("what!!")
-        # print(declaration.type,declaration.name.id)
-
         if declaration.type.name.id not in self.global_symtab.data:
             self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared in parent. #{declaration.linenum}")
-            return None
         if self.global_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
             self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
-            return None
-        else:
-            return self.global_symtab
-
-        #struct declararions have to be in global....
-        # found_symtab = self.current
-        
-        # if declaration.type.name.id not in self.current.data:
-        #     if self.current.parent:
-        #         if declaration.type.name.id not in self.current.parent.data:
-        #             self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared in parent. #{declaration.linenum}")
-        #             return None
-        #         else:
-        #             found_symtab = self.current.parent
-        #     else:
-        #         self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
-        #         return None
-
-        # if found_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
-        #     self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
-        #     return None
-        # else:
-        #     return found_symtab
 
     def visit_type_declaration(self, type_declaration: program_ast.TypeDeclaration) -> Any:
         """Visit a program_ast.TypeDeclaration node."""
@@ -197,33 +159,15 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 return True
             case statement_ast.ReturnEmptyStatement():
                 return True
-            case statement_ast.WhileStatement():
-                return self.valid_return(statement.body)
             case statement_ast.ConditionalStatement():
                 if statement.else_block.linenum == -1:
                     #no else block
-                    return self.valid_return(statement.then_block.statements[-1])
+                    # return self.valid_return(statement.then_block.statements[-1])
+                    return False
                 else:
                     return self.valid_return(statement.then_block.statements[-1]) and self.valid_return(statement.else_block.statements[-1])
             case statement_ast.BlockStatement():
                 return self.valid_return(statement.statements[-1])
-            case _:
-                return False
-            
-    def block_returns(self, block_statement: statement_ast.BlockStatement):
-        match block_statement.statements[-1]:
-            case statement_ast.ReturnStatement():
-                return True
-            case statement_ast.ReturnEmptyStatement():
-                return True
-            case statement_ast.WhileStatement():
-                return self.block_returns(block_statement.statements[-1].body)
-            case statement_ast.ConditionalStatement():
-                if block_statement.statements[-1].else_block.linenum == -1:
-                    #no else block
-                    return self.block_returns(block_statement.statements[-1].then_block)
-                else:
-                    return self.block_returns(block_statement.statements[-1].then_block) and self.block_returns(block_statement.statements[-1].else_block)
             case _:
                 return False
 
@@ -311,7 +255,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def visit_invocation_statement(self, invocation_statement: statement_ast.InvocationStatement) -> Any:
         """Visit a statement_ast.InvocationStatement node."""
         #delegate error checking to visit_invocation_expression?
-        self.visit_invocation_expression(invocation_statement.expression)
+        self.get_function_invocation_type(invocation_statement.expression)
 
     def visit_println_statement(self, println_statement: statement_ast.PrintLnStatement) -> Any:
         """Visit a statement_ast.PrintLnStatement node."""
@@ -372,31 +316,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_invocation_expression(self, invocation_expression: expression_ast.InvocationExpression) -> Any:
         """Visit an expression_ast.InvocationExpression node."""
-
-        function_name = invocation_expression.name
-        
-        #find function in global symtab
-        if function_name.id not in self.global_symtab.data:
-            self.errors.append(f"ERROR. {function_name.id} not declared. #{invocation_expression.linenum}")
-        elif self.global_symtab.data[function_name.id].function == None:
-            self.errors.append(f"ERROR. {function_name.id} is not a function. #{invocation_expression.linenum}")
-        elif self.global_symtab.data[function_name.id].line_num > invocation_expression.linenum:
-            self.errors.append(f"ERROR. {function_name.id} is called before it is defined. #{invocation_expression.linenum}")
-        else: #valid func
-            expected_params = self.global_symtab.data[function_name.id].params
-            # print("function",function_name.id,expected_params,invocation_expression.arguments)
-
-            #typecheck arguments + check # of arguments
-            if len(expected_params) != len(invocation_expression.arguments):
-                self.errors.append(f"ERROR. {function_name.id} expects {len(expected_params)} params but got {len(invocation_expression.arguments)}. #{invocation_expression.linenum}")
-            else:
-                for arg, param in zip(invocation_expression.arguments,expected_params):
-                    arg_type = arg.get_type(self)
-                    if isinstance(arg_type, type_ast.NotDeclaredType):
-                        continue
-                    # print("TYPECHECK",param.type, arg.get_type(self))
-                    if not self.check_type_equality(param.type, arg.get_type(self)):
-                        self.errors.append(f"ERROR. parameter {param.name.id} to function {function_name.id} should be an {param.type}. #{arg.linenum}")
+        pass
 
     def visit_unary_expression(self, unary_expression: expression_ast.UnaryExpression) -> Any:
         """Visit an expression_ast.UnaryExpression node."""
@@ -422,8 +342,10 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 return type_ast.NotDeclaredType()
             elif self.current.data[identifier.id].function is not None:
                 self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
+                return type_ast.NotDeclaredType()
             elif self.current.data[identifier.id].fields is not None:
                 self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
+                return type_ast.NotDeclaredType()
             return self.current.data[identifier.id].type
         elif identifier.id in self.global_symtab.data:
             if identifier.linenum < self.global_symtab.data[identifier.id].line_num:
@@ -450,9 +372,22 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             if function.linenum < self.global_symtab.data[function.name.id].line_num:
                 self.errors.append(f"ERROR. {function.name.id} used before declared. #{function.linenum}")
                 return type_ast.NotDeclaredType()
+
+            expected_params = self.global_symtab.data[function.name.id].params
+            if len(expected_params) != len(function.arguments):
+                self.errors.append(f"ERROR. {function.name.id} expects {len(expected_params)} params but got {len(function.arguments)}. #{function.linenum}")
+            else:
+                for arg, param in zip(function.arguments,expected_params):
+                    arg_type = arg.get_type(self)
+                    if isinstance(arg_type, type_ast.NotDeclaredType):
+                        continue
+                    if arg_type is None:
+                        if not isinstance(param.type,type_ast.StructType):
+                            self.errors.append(f"ERROR. parameter {param.name.id} can't be null. #{arg.linenum}")
+                    if not self.check_type_equality(param.type, arg_type):
+                        self.errors.append(f"ERROR. parameter {param.name.id} to function {function.id} should be an {param.type}. #{arg.linenum}")
             return self.global_symtab.data[function.name.id].type
         else:
-            # print('didnt find',identifier.id)
             self.errors.append(f"ERROR. {function.name.id} not declared. #{function.linenum}")
             return type_ast.NotDeclaredType()
 
