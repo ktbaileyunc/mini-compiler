@@ -37,14 +37,11 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         self.current = global_symtab
 
         self.symtabs.append(global_symtab)
+        for tdecl in program.types: #structs
+            self.visit_type_declaration(tdecl)
+        
         for decl in program.declarations:
             self.visit_declaration(decl)
-
-        # print("current!!", self.current)
-        for tdecl in program.types: #structs
-            # print("Genuinely what are we doing")
-            self.visit_type_declaration(tdecl)
-            # print(self.current)
 
         for func in program.functions:
             self.visit_function(func) 
@@ -67,7 +64,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {declaration.name.id} already declared on line {self.current.data[declaration.name.id].line_num}. #{declaration.linenum}")
         else:
             if isinstance(declaration.type, type_ast.StructType):
-                print("it is a struct type")
+                # print("it is a struct type")
                 struct_loc = self.valid_struct_type(declaration)
                 if struct_loc:
                     #create new symtab for declared struct
@@ -89,6 +86,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         # print("what!!")
         # print(declaration.type,declaration.name.id)
         found_symtab = self.current
+        
         if declaration.type.name.id not in self.current.data:
             if self.current.parent:
                 if declaration.type.name.id not in self.current.parent.data:
@@ -180,9 +178,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def visit_assignment_statement(self, assignment_statement: statement_ast.AssignmentStatement) -> Any:
         """Visit a statement_ast.AssignmentStatement node."""
         target_type = assignment_statement.target.get_type(self)
-        print("target type",target_type,assignment_statement.linenum)
+        # print("target type",target_type,assignment_statement.linenum)
         source_type = assignment_statement.source.get_type(self)
-        print("source type",source_type,assignment_statement.linenum)
+        # print("source type",source_type,assignment_statement.linenum)
         # print(type(assignment_statement.source), source_type)
         if isinstance(target_type, type_ast.NotDeclaredType) or isinstance(source_type, type_ast.NotDeclaredType):
             return #already caught when visiting expr
@@ -344,13 +342,13 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def get_identifier_type(self, identifier: expression_ast.IdentifierExpression) -> Any:
         #todo: structure type must be defined
         #when comparing types, struct type must be the same (ie you can't have operators between two diff struct types
-        print('looking for',identifier.id,"in",self.current.name)
+        # print('looking for',identifier.id,"in",self.current.name)
         if identifier.id in self.current.data:
             return self.current.data[identifier.id].type
         elif self.current.parent and identifier.id in self.current.parent.data:
             return self.current.parent.data[identifier.id].type
         else:
-            print('didnt find',identifier.id)
+            # print('didnt find',identifier.id)
             self.errors.append(f"ERROR. {identifier.id} not declared or not in scope. #{identifier.linenum}")
             return type_ast.NotDeclaredType()
 
