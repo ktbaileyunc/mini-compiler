@@ -7,7 +7,6 @@ from dataclasses import dataclass
 @dataclass
 class SymTabEntry:
     type: type_ast.Type
-    type_str: str #there's probably a nicer way to do this but oh well
     line_num: int
     func: bool = False
     fields: dict[str, program_ast.Declaration] | None = None
@@ -15,7 +14,7 @@ class SymTabEntry:
     # undeclared_field: bool = False
 
     def __repr__(self):
-        return f"type: {self.type_str} | line num: {self.line_num}{' | func' if self.func else ''}{f' | fields: {self.fields}' if self.fields else ''}\n"
+        return f"type: {self.type} | line num: {self.line_num}{' | func' if self.func else ''}{f' | fields: {self.fields}' if self.fields else ''}\n"
 
 @dataclass
 class SymTab:
@@ -23,10 +22,11 @@ class SymTab:
     parent: SymTab | None
     data: dict[str, SymTabEntry] 
     # struct_namespace: bool = False
+    expected_return_type: type_ast.ReturnType | None = None
     valid_return: bool = False
 
     def __repr__(self):
-        return f"\nSymbol Table: {self.name}\nParent: {self.parent.name if self.parent is not None else 'none'}\nContents:\n{self.data}\n"
+        return f"\nSymbol Table: {self.name}\nParent: {self.parent.name if self.parent is not None else 'none'}\nReturn type: {self.expected_return_type if self.expected_return_type else 'n/a'}\nContents:\n{self.data}\n"
 
 class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     errors: list[str] = []
@@ -73,14 +73,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                     # self.symtabs.append(struct_symtab)
 
                     # #add variable to current symtab
-                    self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum)
+                    self.current.data[declaration.name.id] = SymTabEntry(declaration.type,  declaration.linenum)
 
                     # #add fields to new symtab
                     # for field, decl in struct_loc.data[declaration.type.name.id].fields.items():
                     #     struct_symtab.data[field] = SymTabEntry(decl.type, decl.type.accept(self),line_num=decl.linenum)
                     pass
             else:
-                self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum)
+                self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.linenum)
 
             #todo: if it's a struct create a new symbol table and add the fields
 
@@ -114,7 +114,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.current.data[type_declaration.name.id] = SymTabEntry(
                 type=type_ast.StructType(linenum=type_declaration.linenum,
                 name=type_declaration.name),
-                type_str=type_declaration.name.id,
                 line_num=type_declaration.linenum,
                 func=False,
                 fields={})
@@ -134,9 +133,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {function.name.id} already declared on line {self.current.data[function.name.id].line_num}. #{function.linenum}")
             return
         else:
-            self.current.data[function.name.id] = SymTabEntry(function.ret_type, function.ret_type.accept(self), function.linenum, True)
+            self.current.data[function.name.id] = SymTabEntry(function.ret_type, function.linenum,func= True)
 
-        func_symtab = SymTab(function.name.id, parent=self.current, data={})
+        func_symtab = SymTab(function.name.id, parent=self.current, data={},expected_return_type=function.ret_type)
         self.symtabs.append(func_symtab)
         self.current = func_symtab
 
@@ -164,17 +163,17 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         # if not self.current.valid_return:
         #     self.errors.append(f"ERROR. function does not return. #{function.body[-1].linenum}")
 
-        if isinstance(function.body[-1], statement_ast.ReturnEmptyStatement):
-            if not isinstance(function.ret_type, type_ast.ReturnTypeVoid):
-                self.errors.append(f"ERROR. unexpected void return. #{function.body[-1].linenum}")
-        elif isinstance(function.body[-1], statement_ast.ReturnStatement):
-            given_ret_type = function.body[-1].expression.get_type(self)
-            if isinstance(function.ret_type, type_ast.ReturnTypeVoid):
-                self.errors.append(f"ERROR. expected void return. #{function.body[-1].linenum}")
-            elif not self.check_type_equality(function.ret_type, given_ret_type):
-                self.errors.append(f"ERROR. expected {function.ret_type.accept(self)} return type, got {given_ret_type.accept(self)}. #{function.body[-1].linenum}")
-        # else:
-        #     self.errors.append(f"ERROR. last statement in function should be return. #{function.body[-1].linenum}")
+        #check return type of function
+        # if isinstance(function.body[-1], statement_ast.ReturnEmptyStatement):
+        #     if not isinstance(function.ret_type, type_ast.ReturnTypeVoid):
+        #         self.errors.append(f"ERROR. unexpected void return. #{function.body[-1].linenum}")
+        # elif isinstance(function.body[-1], statement_ast.ReturnStatement):
+        #     given_ret_type = function.body[-1].expression.get_type(self)
+        #     if isinstance(function.ret_type, type_ast.ReturnTypeVoid):
+        #         self.errors.append(f"ERROR. expected void return. #{function.body[-1].linenum}")
+        #     elif not self.check_type_equality(function.ret_type, given_ret_type):
+        #         self.errors.append(f"ERROR. expected {function.ret_type.accept(self)} return type, got {given_ret_type.accept(self)}. #{function.body[-1].linenum}")
+
         self.current = func_symtab.parent
         pass
 
@@ -273,11 +272,17 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_return_empty_statement(self, return_empty_statement: statement_ast.ReturnEmptyStatement) -> Any:
         """Visit a statement_ast.ReturnEmptyStatement node."""
-        pass
+        if not isinstance(self.current.expected_return_type, type_ast.ReturnTypeVoid):
+            self.errors.append(f"ERROR. unexpected void return. #{return_empty_statement.linenum}")
 
     def visit_return_statement(self, return_statement: statement_ast.ReturnStatement) -> Any:
         """Visit a statement_ast.ReturnStatement node."""
-        pass
+        given_ret_type = return_statement.expression.get_type(self)
+        if isinstance(self.current.expected_return_type, type_ast.ReturnTypeVoid):
+            self.errors.append(f"ERROR. expected void return. #{return_statement.linenum}")
+        elif not self.check_type_equality(self.current.expected_return_type, given_ret_type):
+            self.errors.append(f"ERROR. expected {self.current.expected_return_type.accept(self)} return type, got {given_ret_type.accept(self)}. #{return_statement.linenum}")
+
     def visit_dot_expression(self, dot_expression: expression_ast.DotExpression) -> Any:
         """Visit an expression_ast.DotExpression node"""
         pass

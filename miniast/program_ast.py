@@ -7,7 +7,8 @@ class Declaration(mini_ast.MiniASTNode):
         self.linenum = linenum
         self.type = typed
         self.name = name
-
+    def __repr__(self):
+        return "decl:"+str(self.type)
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_declaration(self)
 
