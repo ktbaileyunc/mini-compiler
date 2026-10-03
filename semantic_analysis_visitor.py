@@ -117,24 +117,35 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def valid_struct_type(self, declaration: program_ast.Declaration):
         # print("what!!")
         # print(declaration.type,declaration.name.id)
-        found_symtab = self.current
-        
-        if declaration.type.name.id not in self.current.data:
-            if self.current.parent:
-                if declaration.type.name.id not in self.current.parent.data:
-                    self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared in parent. #{declaration.linenum}")
-                    return None
-                else:
-                    found_symtab = self.current.parent
-            else:
-                self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
-                return None
 
-        if found_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
+        if declaration.type.name.id not in self.global_symtab.data:
+            self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared in parent. #{declaration.linenum}")
+            return None
+        if self.global_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
             self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
             return None
         else:
-            return found_symtab
+            return self.global_symtab
+
+        #struct declararions have to be in global....
+        # found_symtab = self.current
+        
+        # if declaration.type.name.id not in self.current.data:
+        #     if self.current.parent:
+        #         if declaration.type.name.id not in self.current.parent.data:
+        #             self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared in parent. #{declaration.linenum}")
+        #             return None
+        #         else:
+        #             found_symtab = self.current.parent
+        #     else:
+        #         self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
+        #         return None
+
+        # if found_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
+        #     self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
+        #     return None
+        # else:
+        #     return found_symtab
 
     def visit_type_declaration(self, type_declaration: program_ast.TypeDeclaration) -> Any:
         """Visit a program_ast.TypeDeclaration node."""
