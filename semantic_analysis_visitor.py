@@ -370,7 +370,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             if len(expected_params) != len(invocation_expression.arguments):
                 self.errors.append(f"ERROR. {function_name.id} expects {len(expected_params)} params but got {len(invocation_expression.arguments)}. #{invocation_expression.linenum}")
             
-            ctr = 0
             for arg, param in zip(invocation_expression.arguments,expected_params):
                 if self.current.name == "main": #idk if this is possible?
                     self.errors.append(f"ERROR. main cannot have any arguments. #{arg.linenum}")
