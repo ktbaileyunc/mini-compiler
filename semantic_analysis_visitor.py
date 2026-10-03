@@ -388,14 +388,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             #typecheck arguments + check # of arguments
             if len(expected_params) != len(invocation_expression.arguments):
                 self.errors.append(f"ERROR. {function_name.id} expects {len(expected_params)} params but got {len(invocation_expression.arguments)}. #{invocation_expression.linenum}")
-            
-            for arg, param in zip(invocation_expression.arguments,expected_params):
-                arg_type = arg.get_type(self)
-                if isinstance(arg_type, type_ast.NotDeclaredType):
-                    continue
-                # print("TYPECHECK",param.type, arg.get_type(self))
-                if not self.check_type_equality(param.type, arg.get_type(self)):
-                    self.errors.append(f"ERROR. parameter {param.name.id} to function {function_name.id} should be an {param.type}. #{arg.linenum}")
+            else:
+                for arg, param in zip(invocation_expression.arguments,expected_params):
+                    arg_type = arg.get_type(self)
+                    if isinstance(arg_type, type_ast.NotDeclaredType):
+                        continue
+                    # print("TYPECHECK",param.type, arg.get_type(self))
+                    if not self.check_type_equality(param.type, arg.get_type(self)):
+                        self.errors.append(f"ERROR. parameter {param.name.id} to function {function_name.id} should be an {param.type}. #{arg.linenum}")
 
     def visit_unary_expression(self, unary_expression: expression_ast.UnaryExpression) -> Any:
         """Visit an expression_ast.UnaryExpression node."""
