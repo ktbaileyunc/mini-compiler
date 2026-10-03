@@ -161,6 +161,16 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 if field.name.id in [f.name.id for f in self.current.data[type_declaration.name.id].fields]:
                     self.errors.append(f"ERROR. {field.name.id} in {type_declaration.name.id} already declared. #{field.linenum}")
                 else:
+                    #typecheck fields (primitive or prev declared struct)
+                    if isinstance(field.type,type_ast.BoolType) or isinstance(field.type,type_ast.IntType):
+                        pass
+                    elif isinstance(field.type,type_ast.StructType):
+                        if field.type.name.id not in self.global_symtab.data:
+                            self.errors.append(f"ERROR. struct type {field.type.name.id} has not been declared. #{field.linenum}")
+                        elif self.global_symtab.data[field.type.name.id].fields is None:
+                            self.errors.append(f"ERROR. {field.type.name.id} is not a declared as struct. #{field.linenum}")
+                        elif self.global_symtab.data[field.type.name.id].line_num > field.linenum:
+                            self.errors.append(f"ERROR. struct type {field.type.name.id} declared below use. #{field.linenum}")
                     self.current.data[type_declaration.name.id].fields.append(field)
         pass
 
