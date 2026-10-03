@@ -11,6 +11,7 @@ class SymTabEntry:
     fields: list[program_ast.Declaration] | None = None
     params: list[program_ast.Declaration] | None = None
     function: program_ast.Function | None = None
+    written: bool = False
     # inst_fields: SymTab | None = None
     # undeclared_field: bool = False
 
@@ -314,7 +315,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_println_statement(self, println_statement: statement_ast.PrintLnStatement) -> Any:
         """Visit a statement_ast.PrintLnStatement node."""
-        pass
+        arg_type = println_statement.expression.get_type(self)
 
     def visit_print_statement(self, print_statement: statement_ast.PrintStatement) -> Any:
         """Visit a statement_ast.PrintStatement node."""
