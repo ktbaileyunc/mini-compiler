@@ -300,7 +300,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             return
         
         if operator_type and (type(operand_type) != type(operator_type)):
-            self.errors.append(f"ERROR. {operand_type.accept(self)} can't be used with {unary_expression.operator.value}. #{unary_expression.linenum}")
+            self.errors.append(f"ERROR. operand type can't be used with {unary_expression.operator.value}. #{unary_expression.linenum}")
         return
 
     def visit_binary_expression(self, binary_expression: expression_ast.BinaryExpression) -> Any:
