@@ -44,14 +44,14 @@ class ReturnTypeReal(ReturnType):
         self.type_ = type_
 
     def __repr__(self):
-        return self.type_
+        return "ret:"+str(self.type_)
     
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_return_type_real(self)
     
 class ReturnTypeVoid(ReturnType):
     def __repr__(self):
-            return "void"
+            return "ret:void"
     
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_return_type_void(self)
