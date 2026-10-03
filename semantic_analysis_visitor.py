@@ -96,6 +96,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                     return None
                 else:
                     found_symtab = self.current.parent
+            else:
+                return None
 
         if found_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
             self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
