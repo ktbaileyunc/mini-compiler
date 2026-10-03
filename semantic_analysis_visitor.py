@@ -463,7 +463,21 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             return type_ast.NotDeclaredType()
 
     def get_function_invocation_type(self, function: expression_ast.InvocationExpression) -> Any:
-        return self.get_identifier_type(function.name)
+        if function.name.id in self.current.data:
+            self.errors.append(f"ERROR. {function.name.id} redeclared as local. #{function.linenum}")
+            return type_ast.NotDeclaredType()
+        elif function.name.id in self.global_symtab.data:
+            if self.global_symtab.data[function.name.id].function is None:
+                self.errors.append(f"ERROR. {function.name.id} is not a function. #{function.linenum}")
+                return type_ast.NotDeclaredType()
+            if function.linenum < self.global_symtab.data[function.name.id].line_num:
+                self.errors.append(f"ERROR. {function.name.id} used before declared. #{function.linenum}")
+                return type_ast.NotDeclaredType()
+            return self.global_symtab.data[function.name.id].type
+        else:
+            # print('didnt find',identifier.id)
+            self.errors.append(f"ERROR. {function.name.id} not declared. #{function.linenum}")
+            return type_ast.NotDeclaredType()
 
     def get_binary_expression_type(self, expression: expression_ast.BinaryExpression) -> Any:
         match expression.operator:
@@ -585,6 +599,13 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             case type_ast.StructType():
                 if isinstance(right_type, type_ast.StructType):
                     return left_type.name.id == right_type.name.id
+                elif isinstance(right_type, None):
+                    return True
+                else:
+                    return False
+            case None:
+                if isinstance(right_type, type_ast.StructType) or isinstance(right_type, None):
+                    return True
                 else:
                     return False
             case _:
