@@ -431,11 +431,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
         if left_type and right_type and not self.check_type_equality(left_type, right_type):
             self.errors.append(f"ERROR. type mismatch in binary expression. #{expression.linenum}")
-        elif op_type:
-            if not isinstance(left_type, type(op_type)):
-                self.errors.append(f"ERROR. {left_type} can't be used with {expression.operator.name}. #{expression.linenum}")
-            if not isinstance(right_type, type(op_type)):
-                self.errors.append(f"ERROR. {right_type} can't be used with {expression.operator.name}. #{expression.linenum}")
+        elif op_type and not (isinstance(left_type, type(op_type)) and isinstance(right_type, type(op_type))):
+            bad_type = left_type if not isinstance(left_type, type(op_type)) else right_type
+            self.errors.append(f"ERROR. {bad_type} can't be used with {expression.operator.name}. #{expression.linenum}")
         elif not op_type:
             if isinstance(left_type, type_ast.BoolType):
                 self.errors.append(f"ERROR. bool can't be used with {expression.operator.name}. #{expression.linenum}")
