@@ -260,13 +260,15 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def visit_println_statement(self, println_statement: statement_ast.PrintLnStatement) -> Any:
         """Visit a statement_ast.PrintLnStatement node."""
         arg_type = println_statement.expression.get_type(self)
+        if not isinstance(arg_type, type_ast.IntType):
+            self.errors.append(f"ERROR. println requires an int. #{println_statement.linenum}")
 
     def visit_print_statement(self, print_statement: statement_ast.PrintStatement) -> Any:
         """Visit a statement_ast.PrintStatement node."""
         #print requires an integer argument
         arg_type = print_statement.expression.get_type(self)
         if not isinstance(arg_type, type_ast.IntType):
-            self.errors.append(f"ERROR. print statement requires int argument. #{print_statement.linenum}")
+            self.errors.append(f"ERROR. print statement requires an int argument. #{print_statement.linenum}")
         return
 
     def visit_return_empty_statement(self, return_empty_statement: statement_ast.ReturnEmptyStatement) -> Any:
