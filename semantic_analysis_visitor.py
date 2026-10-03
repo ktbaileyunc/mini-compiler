@@ -279,7 +279,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_conditional_statement(self, conditional_statement: statement_ast.ConditionalStatement) -> Any:
         """Visit a statement_ast.ConditionalStatement node."""
-        conditional_statement.guard.accept(self)
+        # conditional_statement.guard.accept(self)
         conditional_statement.then_block.accept(self)
         conditional_statement.else_block.accept(self)
 
@@ -291,7 +291,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_while_statement(self, while_statement: statement_ast.WhileStatement) -> Any:
         """Visit a statement_ast.WhileStatement node."""
-        while_statement.guard.accept(self)
+        # while_statement.guard.accept(self)
         while_statement.body.accept(self)
         if not isinstance(while_statement.guard.get_type(self), type_ast.BoolType):
             self.errors.append(f"ERROR. guard must be a boolean. #{while_statement.linenum}")
