@@ -23,7 +23,6 @@ class SymTab:
     data: dict[str, SymTabEntry] 
     # struct_namespace: bool = False
     expected_return_type: type_ast.ReturnType | None = None
-    valid_return: bool = False
 
     def __repr__(self):
         return f"\nSymbol Table: {self.name}\nParent: {self.parent.name if self.parent is not None else 'none'}\nReturn type: {self.expected_return_type if self.expected_return_type else 'n/a'}\nContents:\n{self.data}\n"
@@ -151,6 +150,11 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         for stmt in function.body:
             stmt.accept(self)
 
+        last_stmt = function.body[-1]
+        if not isinstance(self.current.expected_return_type,type_ast.ReturnTypeVoid):
+            if not self.valid_return(last_stmt):
+                self.errors.append(f"ERROR. function does not return. #{function.linenum}")
+
         #check that return stmt (last stmt) matches return type? or just make sure last stmt was a return stmt since will check return type when visiting return stmt
         #todo: cant check if last statement was return because returns could be in if-else blocks w no toplevel return...
         #also, moving return typechecking to visit return :P
@@ -163,20 +167,44 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         # if not self.current.valid_return:
         #     self.errors.append(f"ERROR. function does not return. #{function.body[-1].linenum}")
 
-        #check return type of function
-        # if isinstance(function.body[-1], statement_ast.ReturnEmptyStatement):
-        #     if not isinstance(function.ret_type, type_ast.ReturnTypeVoid):
-        #         self.errors.append(f"ERROR. unexpected void return. #{function.body[-1].linenum}")
-        # elif isinstance(function.body[-1], statement_ast.ReturnStatement):
-        #     given_ret_type = function.body[-1].expression.get_type(self)
-        #     if isinstance(function.ret_type, type_ast.ReturnTypeVoid):
-        #         self.errors.append(f"ERROR. expected void return. #{function.body[-1].linenum}")
-        #     elif not self.check_type_equality(function.ret_type, given_ret_type):
-        #         self.errors.append(f"ERROR. expected {function.ret_type.accept(self)} return type, got {given_ret_type.accept(self)}. #{function.body[-1].linenum}")
-
         self.current = func_symtab.parent
         pass
 
+    def valid_return(self, statement: statement_ast.Statement):
+        match statement:
+            case statement_ast.ReturnStatement():
+                return True
+            case statement_ast.ReturnEmptyStatement():
+                return True
+            case statement_ast.WhileStatement():
+                return self.valid_return(statement.body)
+            case statement_ast.ConditionalStatement():
+                if statement.else_block.linenum == -1:
+                    #no else block
+                    return self.valid_return(statement.then_block.statements[-1])
+                else:
+                    return self.valid_return(statement.then_block.statements[-1]) and self.valid_return(statement.else_block.statements[-1])
+            case statement_ast.BlockStatement():
+                return self.valid_return(statement.statements[-1])
+            case _:
+                return False
+            
+    def block_returns(self, block_statement: statement_ast.BlockStatement):
+        match block_statement.statements[-1]:
+            case statement_ast.ReturnStatement():
+                return True
+            case statement_ast.ReturnEmptyStatement():
+                return True
+            case statement_ast.WhileStatement():
+                return self.block_returns(block_statement.statements[-1].body)
+            case statement_ast.ConditionalStatement():
+                if block_statement.statements[-1].else_block.linenum == -1:
+                    #no else block
+                    return self.block_returns(block_statement.statements[-1].then_block)
+                else:
+                    return self.block_returns(block_statement.statements[-1].then_block) and self.block_returns(block_statement.statements[-1].else_block)
+            case _:
+                return False
 
     def visit_int_type(self, int_type: type_ast.IntType) -> Any:
         """Visit a type_ast.IntType node."""
