@@ -599,12 +599,12 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             case type_ast.StructType():
                 if isinstance(right_type, type_ast.StructType):
                     return left_type.name.id == right_type.name.id
-                elif isinstance(right_type, None):
+                elif isinstance(right_type, type(None)):
                     return True
                 else:
                     return False
             case None:
-                if isinstance(right_type, type_ast.StructType) or isinstance(right_type, None):
+                if isinstance(right_type, type_ast.StructType) or isinstance(right_type, type(None)):
                     return True
                 else:
                     return False
