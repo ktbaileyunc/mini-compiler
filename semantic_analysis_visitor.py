@@ -448,8 +448,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def get_identifier_type(self, identifier: expression_ast.IdentifierExpression) -> Any:
         #todo: structure type must be defined but this should be checked in the dot expression part
         if identifier.id in self.current.data:
+            if identifier.linenum < self.current.data[identifier.id].line_num:
+                self.errors.append(f"ERROR. {identifier.id} used before declared. #{identifier.linenum}")
+                return type_ast.NotDeclaredType()
             return self.current.data[identifier.id].type
         elif identifier.id in self.global_symtab.data:
+            if identifier.linenum < self.global_symtab.data[identifier.id].line_num:
+                self.errors.append(f"ERROR. {identifier.id} used before declared. #{identifier.linenum}")
+                return type_ast.NotDeclaredType()
             return self.global_symtab.data[identifier.id].type
         else:
             # print('didnt find',identifier.id)
