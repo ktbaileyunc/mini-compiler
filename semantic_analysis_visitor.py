@@ -8,8 +8,8 @@ from dataclasses import dataclass
 class SymTabEntry:
     type: type_ast.Type
     line_num: int
-    fields: dict[str, program_ast.Declaration] | None = None
-    params: dict[str, program_ast.Declaration] | None = None
+    fields: list[program_ast.Declaration] | None = None
+    params: list[program_ast.Declaration] | None = None
     function: program_ast.Function | None = None
     # inst_fields: SymTab | None = None
     # undeclared_field: bool = False
@@ -155,14 +155,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 type=type_ast.StructType(linenum=type_declaration.linenum,
                 name=type_declaration.name),
                 line_num=type_declaration.linenum,
-                fields={})
+                fields=[])
 
             #add fields to symbol table entry
             for field in type_declaration.fields:
-                if field.name.id in self.current.data[type_declaration.name.id].fields:
+                if field.name.id in [f.name.id for f in self.current.data[type_declaration.name.id].fields]:
                     self.errors.append(f"ERROR. {field.name.id} in {type_declaration.name.id} already declared. #{field.linenum}")
                 else:
-                    self.current.data[type_declaration.name.id].fields[field.name.id] = field
+                    self.current.data[type_declaration.name.id].fields.append(field)
         pass
 
     def visit_function(self, function: program_ast.Function) -> Any:
@@ -172,14 +172,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {function.name.id} already declared on line {self.current.data[function.name.id].line_num}. #{function.linenum}")
             return
         
-        self.current.data[function.name.id] = SymTabEntry(function.ret_type, function.linenum,params={},function=function)
+        self.current.data[function.name.id] = SymTabEntry(function.ret_type, function.linenum,params=[],function=function)
 
         for param in function.params:
-            if param.name.id in self.current.data[function.name.id].params:
+            if param.name.id in [p.name.id for p in self.current.data[function.name.id].params]:
                 self.errors.append(f"ERROR. duplicate parameter {param.name.id} in {function.name.id}. #{param.linenum}")
             else:
                 #add to params dict
-                self.current.data[function.name.id].params[param.name.id] = param
+                self.current.data[function.name.id].params.append(param)
 
     def valid_return(self, statement: statement_ast.Statement):
         match statement:
@@ -368,8 +368,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         elif self.global_symtab.data[function_name.id].line_num > invocation_expression.linenum:
             self.errors.append(f"ERROR. {function_name.id} is called before it is defined. #{invocation_expression.linenum}")
         else: #valid func
-            expected_params = list(self.global_symtab.data[function_name.id].params.values())
-            print("function",function_name.id,expected_params,invocation_expression.arguments)
+            expected_params = self.global_symtab.data[function_name.id].params
+            # print("function",function_name.id,expected_params,invocation_expression.arguments)
 
             #typecheck arguments + check # of arguments
             if len(expected_params) != len(invocation_expression.arguments):
@@ -379,7 +379,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 arg_type = arg.get_type(self)
                 if isinstance(arg_type, type_ast.NotDeclaredType):
                     continue
-                print("TYPECHECK",param.type, arg.get_type(self))
+                # print("TYPECHECK",param.type, arg.get_type(self))
                 if not self.check_type_equality(param.type, arg.get_type(self)):
                     self.errors.append(f"ERROR. parameter {param.name.id} should be an {param.type}. #{arg.linenum}")
 
@@ -543,11 +543,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             return type_ast.NotDeclaredType()
 
         fields = self.global_symtab.data[struct_name].fields
-        if field_name not in fields:
-            self.errors.append(f"ERROR. {field_name} is not a field of {struct_name}. #{linenum}")
-            return type_ast.NotDeclaredType()
 
-        return fields[field_name].type
+        for f in fields:
+            if f.name.id == field_name:
+                return f.type
+
+        #field not in struct field list in symtab
+        self.errors.append(f"ERROR. {field_name} is not a field of {struct_name}. #{linenum}")
+        return type_ast.NotDeclaredType()
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
         #check if structure type is defined in get id type method?
