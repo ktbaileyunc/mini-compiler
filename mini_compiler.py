@@ -46,9 +46,10 @@ def main(argv):
         if args.symtab:
             print(*symtabs,sep="\n===========")
 
-        """Print errors."""
-        print(*errors, sep="\n")
-        print(f"ERRORS FOUND {len(errors)}")
+        if errors:
+            """Print errors."""
+            print(*errors, sep="\n")
+            print(f"ERRORS FOUND {len(errors)}")
 
 if __name__ == '__main__':
     main(sys.argv)
