@@ -7,25 +7,30 @@ from dataclasses import dataclass
 @dataclass
 class SymTabEntry:
     type: type_ast.Type
+    type_str: str #there's probably a nicer way to do this but oh well
     line_num: int
-    func: bool
+    func: bool = False
+    fields: dict[str, program_ast.Declaration] | None = None
+    inst_fields: SymTab | None = None
+    undeclared_field: bool = False
 
     def __repr__(self):
-        return f"type: {self.type.accept(SemAnalysisASTVisitor())} | line num: {self.line_num} | func: {self.func}\n"
+        return f"type: {self.type_str} | line num: {self.line_num}{' | func' if self.func else ''}{f' | fields: {self.fields}' if self.fields else ''}{f' | symtab/fields: {self.inst_fields.name}' if self.inst_fields else ''}{' | undecl' if self.undeclared_field else ''}\n"
 
 @dataclass
 class SymTab:
     name: str
     parent: SymTab | None
-    data: dict[str, SymTabEntry]
+    data: dict[str, SymTabEntry] 
+    struct_namespace: bool = False
 
     def __repr__(self):
-        return f"\nSymbol Table: {self.name}\nParent: {self.parent.name if self.parent is not None else 'none'}\nContents:\n{self.data}\n"
+        return f"\nSymbol Table: {self.name}{'(struct)' if self.struct_namespace else ''}\nParent: {self.parent.name if self.parent is not None else 'none'}\nContents:\n{self.data}\n"
 
 class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     errors: list[str] = []
     symtabs: list[SymTab] = []
-    current: SymTab 
+    current: SymTab = None
 
     def visit_program(self, program: program_ast.Program):
         global_symtab = SymTab(name="global", parent=None, data={})
@@ -35,19 +40,22 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         for decl in program.declarations:
             self.visit_declaration(decl)
 
+        # print("current!!", self.current)
         for tdecl in program.types: #structs
+            # print("Genuinely what are we doing")
             self.visit_type_declaration(tdecl)
+            # print(self.current)
 
         for func in program.functions:
             self.visit_function(func) 
 
         # check main
-        if ("main" not in global_symtab.data):
+        if ("main" not in self.current.data):
             self.errors.append(f"ERROR. main function not declared. #0")
-        elif not global_symtab.data['main'].func:
-            self.errors.append(f"ERROR. main is not declared as a function. #{global_symtab.data['main'].line_num}")
-        elif not isinstance(global_symtab.data["main"].type, type_ast.IntType):
-            self.errors.append(f"ERROR. main must return an int. #{global_symtab.data['main'].line_num}")
+        elif not self.current.data['main'].func:
+            self.errors.append(f"ERROR. main is not declared as a function. #{self.current.data['main'].line_num}")
+        elif not isinstance(self.current.data["main"].type, type_ast.IntType):
+            self.errors.append(f"ERROR. main must return an int. #{self.current.data['main'].line_num}")
 
         #create symbol table for each defined function
         #symbol table for each struct?
@@ -58,10 +66,61 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if declaration.name.id in self.current.data:
             self.errors.append(f"ERROR. {declaration.name.id} already declared on line {self.current.data[declaration.name.id].line_num}. #{declaration.linenum}")
         else:
-            self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.linenum, func=False)
+            if isinstance(declaration.type, type_ast.StructType):
+                print("it is a struct type")
+                struct_loc = self.valid_struct_type(declaration)
+                if struct_loc:
+                    #create new symtab for declared struct
+                    struct_symtab = SymTab(name=declaration.name.id,parent=self.current,data={},struct_namespace=True)
+                    self.symtabs.append(struct_symtab)
+
+                    #add variable to current symtab
+                    self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum, inst_fields=struct_symtab)
+
+                    #add fields to new symtab
+                    for field, decl in struct_loc.data[declaration.type.name.id].fields.items():
+                        struct_symtab.data[field] = SymTabEntry(decl.type, decl.type.accept(self),line_num=decl.linenum,undeclared_field=True)
+            else:
+                self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.type.accept(self), declaration.linenum)
+
+            #todo: if it's a struct create a new symbol table and add the fields
+
+    def valid_struct_type(self, declaration: program_ast.Declaration):
+        # print("what!!")
+        # print(declaration.type,declaration.name.id)
+        found_symtab = self.current
+        if declaration.type.name.id not in self.current.data:
+            if declaration.type.name.id not in self.current.parent.data:
+                self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
+                return None
+            else:
+                found_symtab = self.current.parent
+
+        if found_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
+            self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
+            return None
+        else:
+            return found_symtab
 
     def visit_type_declaration(self, type_declaration: program_ast.TypeDeclaration) -> Any:
         """Visit a program_ast.TypeDeclaration node."""
+        if type_declaration.name.id in self.current.data:
+            self.errors.append(f"ERROR. {type_declaration.name.id} already declared on line {self.current.data[type_declaration.name.id].line_num}. #{type_declaration.linenum}")
+        else:
+            self.current.data[type_declaration.name.id] = SymTabEntry(
+                type=type_ast.StructType(linenum=type_declaration.linenum,
+                name=type_declaration.name),
+                type_str=type_declaration.name.id,
+                line_num=type_declaration.linenum,
+                func=False,
+                fields={})
+
+            #add fields to symbol table entry
+            for field in type_declaration.fields:
+                if field.name.id in self.current.data[type_declaration.name.id].fields:
+                    self.errors.append(f"ERROR. {field.name.id} in {type_declaration.name.id} already declared. #{field.linenum}")
+                else:
+                    self.current.data[type_declaration.name.id].fields[field.name.id] = field
         pass
 
     def visit_function(self, function: program_ast.Function) -> Any:
@@ -71,7 +130,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {function.name.id} already declared on line {self.current.data[function.name.id].line_num}. #{function.linenum}")
             return
         else:
-            self.current.data[function.name.id] = SymTabEntry(function.ret_type, function.linenum, True)
+            self.current.data[function.name.id] = SymTabEntry(function.ret_type, function.ret_type.accept(self), function.linenum, True)
 
         func_symtab = SymTab(function.name.id, parent=self.current, data={})
         self.symtabs.append(func_symtab)
@@ -80,6 +139,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         for param in function.params:
             if self.current.name == "main":
                 self.errors.append(f"ERROR. main cannot have any parameters. #{function.linenum}")
+            # print("visiting param ", param.name.id, param.type)
             self.visit_declaration(param)
 
         for local in function.locals:
@@ -116,8 +176,10 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def visit_assignment_statement(self, assignment_statement: statement_ast.AssignmentStatement) -> Any:
         """Visit a statement_ast.AssignmentStatement node."""
         target_type = assignment_statement.target.get_type(self)
+        print("target type",target_type,assignment_statement.linenum)
         source_type = assignment_statement.source.get_type(self)
-
+        print("source type",source_type,assignment_statement.linenum)
+        # print(type(assignment_statement.source), source_type)
         if isinstance(target_type, type_ast.NotDeclaredType) or isinstance(source_type, type_ast.NotDeclaredType):
             return #already caught when visiting expr
 
@@ -129,7 +191,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             if not (isinstance(target_type,type_ast.StructType)):
                 self.errors.append(f"ERROR. only structs can be assigned null. #{assignment_statement.linenum}")
             else:
-                return
+                return #null assigned to struct, that is fine, and we dont need to check that types match
         #otherwise, types have to match
         elif type(target_type) != type(source_type):
             self.errors.append(f"ERROR. {source_type.accept(self)} cannot be assigned to {target_type.accept(self)}. #{assignment_statement.linenum}")
@@ -249,7 +311,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             return # no point type checking if one of the operands isn't declared
         
         # check that operand types match
-        if left_type and right_type and (type(left_type) != type(right_type)):
+        if left_type and right_type and not self.check_type_equality(left_type, right_type):
             self.errors.append(f"ERROR. type mismatch in expression. #{binary_expression.linenum}")
         # check that operands type works with operator
         elif op_type and (type(left_type) != type(op_type)):
@@ -277,6 +339,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def get_identifier_type(self, identifier: expression_ast.IdentifierExpression) -> Any:
         #todo: structure type must be defined
+        #when comparing types, struct type must be the same (ie you can't have operators between two diff struct types)
         if identifier.id in self.current.data:
             return self.current.data[identifier.id].type
         elif self.current.parent and identifier.id in self.current.parent.data:
@@ -296,6 +359,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 return type_ast.IntType()
             case expression_ast.Operator.PLUS:
                 return type_ast.IntType()
+            case expression_ast.Operator.DIVIDE:
+                return type_ast.IntType()
             case expression_ast.Operator.LT:
                 return type_ast.BoolType()
             case expression_ast.Operator.LE:
@@ -313,6 +378,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             case expression_ast.Operator.OR:
                 return type_ast.BoolType()
             case _:
+                print("operator type not defined.... weird")
                 return None
 
     def get_unary_expression_type(self, expression: expression_ast.UnaryExpression) -> Any:
@@ -358,9 +424,44 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         return lvalue.id.get_type(self)
 
     def get_lvalue_dot_type(self, lvalue: lvalue_ast.LValueDot):
-        return lvalue.id.get_type(self)
+        left_type = lvalue.left.get_type(self)
+        # if isinstance(left_type,type_ast.NotDeclaredType):
+        #     return type_ast.NotDeclaredType()
+        if not isinstance(left_type,type_ast.StructType):
+            self.errors.append(f"ERROR. left side of dot access must be struct. #{lvalue.linenum}")
+        else:
+            if isinstance(lvalue.left,lvalue_ast.LValueID):
+                temp = self.current
+                if lvalue.left.id.id not in self.current.data:
+                    print(f"looking for {lvalue.left.id.id} in parent")
+                    self.current = self.current.parent.data[lvalue.left.id.id].inst_fields
+                    lvalue_dot_type = lvalue.id.get_type(self)
+                    self.current = temp
+                else:
+                    self.current = self.current.data[lvalue.left.id.id].inst_fields
+                    lvalue_dot_type = lvalue.id.get_type(self)
+                if not isinstance(lvalue_dot_type,type_ast.NotDeclaredType):
+                    self.current.data[lvalue.id.id].undeclared_field=False
+                self.current = temp
+        return lvalue_dot_type
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
         #check if structure type is defined in get id type method?
+        print("new type is",new_expression.id.get_type(self))#how to get to the struct type? Idk
+        #honestly probably makes sense to return strings instead for all the get type methods bc will check in parsing for conflicts
+        #or add method to compare types tbh
         return new_expression.id.get_type(self)
-    
+
+    def check_type_equality(self, left_type: type_ast.Type, right_type: type_ast.Type):
+        match left_type:
+            case type_ast.IntType():
+                return isinstance(right_type, type_ast.IntType)
+            case type_ast.BoolType():
+                return isinstance(right_type, type_ast.BoolType)
+            case type_ast.StructType():
+                if isinstance(right_type, type_ast.StructType):
+                    return left_type.name.id == right_type.name.id
+                else:
+                    return False
+            case _:
+                return False   

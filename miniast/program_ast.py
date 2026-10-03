@@ -11,6 +11,7 @@ class Declaration(mini_ast.MiniASTNode):
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_declaration(self)
 
+
 class TypeDeclaration(mini_ast.MiniASTNode):
     """Declares structs in a .mini AST."""
     def __init__(self, linenum: int, name: expression_ast.IdentifierExpression,
