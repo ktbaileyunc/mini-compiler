@@ -173,8 +173,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 self.errors.append(f"ERROR. expected void return. #{function.body[-1].linenum}")
             elif not self.check_type_equality(function.ret_type, given_ret_type):
                 self.errors.append(f"ERROR. expected {function.ret_type.accept(self)} return type, got {given_ret_type.accept(self)}. #{function.body[-1].linenum}")
-        else:
-            self.errors.append(f"ERROR. last statement in function should be return. #{function.body[-1].linenum}")
+        # else:
+        #     self.errors.append(f"ERROR. last statement in function should be return. #{function.body[-1].linenum}")
         self.current = func_symtab.parent
         pass
 
