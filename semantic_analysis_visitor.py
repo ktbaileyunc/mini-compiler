@@ -266,7 +266,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             else:
                 return #null assigned to struct, that is fine, and we dont need to check that types match
         #otherwise, types have to match
-        elif type(target_type) != type(source_type):
+        elif not self.check_type_equality(target_type,source_type):
             self.errors.append(f"ERROR. {source_type.accept(self)} cannot be assigned to {target_type.accept(self)}. #{assignment_statement.linenum}")
 
 
@@ -399,43 +399,11 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_unary_expression(self, unary_expression: expression_ast.UnaryExpression) -> Any:
         """Visit an expression_ast.UnaryExpression node."""
-        operand_type = unary_expression.operand.get_type(self)
-        operator_type = self.get_operator_type(unary_expression.operator)
-
-        if isinstance(operand_type, type_ast.NotDeclaredType):
-            return
-        
-        if operator_type and (type(operand_type) != type(operator_type)):
-            self.errors.append(f"ERROR. operand type can't be used with {unary_expression.operator.value}. #{unary_expression.linenum}")
-        return
+        self.get_unary_expression_type(unary_expression)
 
     def visit_binary_expression(self, binary_expression: expression_ast.BinaryExpression) -> Any:
         """Visit an expression_ast.BinaryExpression node."""
-        left_type = binary_expression.left.get_type(self)
-        right_type = binary_expression.right.get_type(self)
-        op_type = self.get_operator_type(binary_expression.operator)
-
-        if isinstance(left_type, type_ast.NotDeclaredType) or isinstance(right_type, type_ast.NotDeclaredType):
-            return # no point type checking if one of the operands isn't declared
-        
-        # check that operand types match
-        if left_type and right_type and not self.check_type_equality(left_type, right_type):
-            self.errors.append(f"ERROR. type mismatch in expression. #{binary_expression.linenum}")
-        # check that operands type works with operator
-        elif op_type and (type(left_type) != type(op_type)):
-            self.errors.append(f"ERROR. {left_type.accept(self)} can't be used with {binary_expression.operator.value}. #{binary_expression.linenum}")
-        # equality operators
-        # we already checked if left and right types match
-        elif not op_type:
-            #can't be boolean
-            if isinstance(left_type, type_ast.BoolType):
-                self.errors.append(f"ERROR. bool can't be used with {binary_expression.operator.value}. #{binary_expression.linenum}")
-            #if one side is null must be struct on other side
-            elif not left_type and not isinstance(right_type, type_ast.StructType):
-                self.errors.append(f"ERROR. null can't be compared to non-struct. #{binary_expression.linenum}")
-            elif not right_type and not isinstance(left_type, type_ast.StructType):
-                self.errors.append(f"ERROR. null can't be compared to non-struct. #{binary_expression.linenum}")
-        return
+        self.get_binary_expression_type(binary_expression)
 
     def visit_lvalue_dot(self, lvalue_dot: lvalue_ast.LValueDot) -> Any:
         """Visit a lvalue_ast.LValueDot node."""
@@ -451,11 +419,19 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             if identifier.linenum < self.current.data[identifier.id].line_num:
                 self.errors.append(f"ERROR. {identifier.id} used before declared. #{identifier.linenum}")
                 return type_ast.NotDeclaredType()
+            elif self.current.data[identifier.id].function is not None:
+                self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
+            elif self.current.data[identifier.id].fields is not None:
+                self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
             return self.current.data[identifier.id].type
         elif identifier.id in self.global_symtab.data:
             if identifier.linenum < self.global_symtab.data[identifier.id].line_num:
                 self.errors.append(f"ERROR. {identifier.id} used before declared. #{identifier.linenum}")
                 return type_ast.NotDeclaredType()
+            elif self.global_symtab.data[identifier.id].function is not None:
+                self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
+            elif self.global_symtab.data[identifier.id].fields is not None:
+                self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
             return self.global_symtab.data[identifier.id].type
         else:
             # print('didnt find',identifier.id)
@@ -479,7 +455,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {function.name.id} not declared. #{function.linenum}")
             return type_ast.NotDeclaredType()
 
-    def get_binary_expression_type(self, expression: expression_ast.BinaryExpression) -> Any:
+    def binary_result_type(self, expression: expression_ast.BinaryExpression) -> Any:
         match expression.operator:
             case expression_ast.Operator.TIMES:
                 return type_ast.IntType()
@@ -508,10 +484,33 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             case _:
                 print("operator type not defined.... weird")
                 return None
+    
+    def get_binary_expression_type(self, expression: expression_ast.BinaryExpression):
+        left_type = expression.left.get_type(self)
+        right_type = expression.right.get_type(self)
+        result_type = self.binary_result_type(expression)
+        if isinstance(left_type, type_ast.NotDeclaredType) or isinstance(right_type, type_ast.NotDeclaredType):
+            return result_type
+        op_type = self.get_operator_type(expression.operator)
 
-    def get_unary_expression_type(self, expression: expression_ast.UnaryExpression) -> Any:
-        #options: - or !
-        #operand/operator type match check should happen in visit method. so don't need to confirm here.
+        if left_type and right_type and not self.check_type_equality(left_type, right_type):
+            self.errors.append(f"ERROR. type mismatch in binary expression. #{expression.linenum}")
+        elif op_type and not (isinstance(left_type, type(op_type)) and isinstance(right_type, type(op_type))):
+            bad_type = left_type if not isinstance(left_type, type(op_type)) else right_type
+            self.errors.append(f"ERROR. {bad_type} can't be used with {expression.operator.name}. #{expression.linenum}")
+        elif not op_type:
+            if isinstance(left_type, type_ast.BoolType):
+                self.errors.append(f"ERROR. bool can't be used with {expression.operator.name}. #{expression.linenum}")
+            elif isinstance(right_type, type_ast.BoolType):
+                self.errors.append(f"ERROR. bool can't be used with {expression.operator.name}. #{expression.linenum}")
+            elif not left_type and not isinstance(right_type, type_ast.StructType):
+                self.errors.append(f"ERROR. null can't be compared to non-struct. #{expression.linenum}")
+            elif not right_type and not isinstance(left_type, type_ast.StructType):
+                self.errors.append(f"ERROR. null can't be compared to non-struct. #{expression.linenum}")
+        return result_type
+
+    def unary_result_type(self, expression: expression_ast.UnaryExpression) -> Any:
+
         match expression.operator:
             case expression_ast.Operator.NOT:
                 return type_ast.BoolType()
@@ -520,6 +519,15 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             case _:
                 return None
 
+    def get_unary_expression_type(self, expression: expression_ast.UnaryExpression):
+        operand_type = expression.operand.get_type(self)
+        operator_type = self.get_operator_type(expression.operator)
+        if isinstance(operand_type, type_ast.NotDeclaredType):
+            return operator_type
+        if operator_type and not isinstance(operand_type,type(operator_type)):
+            self.errors.append(f"ERROR. {operand_type} can't be used with {expression.operator.name}. #{expression.linenum}")
+        return self.unary_result_type(expression)
+    
     def get_dot_expression_type(self, expression: expression_ast.DotExpression) -> Any:
         left_type = expression.left.get_type(self)
         if isinstance(left_type, type_ast.NotDeclaredType):
@@ -533,6 +541,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             case expression_ast.Operator.MINUS:
                 return type_ast.IntType()
             case expression_ast.Operator.PLUS:
+                return type_ast.IntType()
+            case expression_ast.Operator.DIVIDE:
                 return type_ast.IntType()
             case expression_ast.Operator.LT:
                 return type_ast.IntType()
