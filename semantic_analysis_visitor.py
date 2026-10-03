@@ -90,11 +90,12 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         # print(declaration.type,declaration.name.id)
         found_symtab = self.current
         if declaration.type.name.id not in self.current.data:
-            if declaration.type.name.id not in self.current.parent.data:
-                self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
-                return None
-            else:
-                found_symtab = self.current.parent
+            if self.current.parent:
+                if declaration.type.name.id not in self.current.parent.data:
+                    self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
+                    return None
+                else:
+                    found_symtab = self.current.parent
 
         if found_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
             self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
@@ -339,12 +340,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def get_identifier_type(self, identifier: expression_ast.IdentifierExpression) -> Any:
         #todo: structure type must be defined
-        #when comparing types, struct type must be the same (ie you can't have operators between two diff struct types)
+        #when comparing types, struct type must be the same (ie you can't have operators between two diff struct types
+        print('looking for',identifier.id,"in",self.current.name)
         if identifier.id in self.current.data:
             return self.current.data[identifier.id].type
         elif self.current.parent and identifier.id in self.current.parent.data:
             return self.current.parent.data[identifier.id].type
         else:
+            print('didnt find',identifier.id)
             self.errors.append(f"ERROR. {identifier.id} not declared or not in scope. #{identifier.linenum}")
             return type_ast.NotDeclaredType()
 
@@ -443,7 +446,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 if not isinstance(lvalue_dot_type,type_ast.NotDeclaredType):
                     self.current.data[lvalue.id.id].undeclared_field=False
                 self.current = temp
-        return lvalue_dot_type
+            else:
+                lvalue_dot_type = lvalue.id.get_type(self)
+            return lvalue_dot_type
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
         #check if structure type is defined in get id type method?
