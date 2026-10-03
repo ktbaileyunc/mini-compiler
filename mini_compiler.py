@@ -49,7 +49,8 @@ def main(argv):
         if errors:
             """Print errors."""
             print(*errors, sep="\n")
-            print(f"ERRORS FOUND {len(errors)}")
+        
+        print(f"ERRORS FOUND {len(errors)}")
 
 if __name__ == '__main__':
     main(sys.argv)
