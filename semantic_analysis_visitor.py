@@ -300,7 +300,12 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_delete_statement(self, delete_statement: statement_ast.DeleteStatement) -> Any:
         """Visit a statement_ast.DeleteStatement node."""
-        pass
+        #find expression
+        expr_type = delete_statement.expression.get_type(self)
+        if isinstance(expr_type,type_ast.NotDeclaredType):
+            return
+        elif not isinstance(expr_type, type_ast.StructType):
+            self.errors.append(f"ERROR. delete can only take a struct. #{delete_statement.linenum}")
 
     def visit_invocation_statement(self, invocation_statement: statement_ast.InvocationStatement) -> Any:
         """Visit a statement_ast.InvocationStatement node."""
@@ -563,10 +568,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         return type_ast.NotDeclaredType()
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
-        #check if structure type is defined in get id type method?
-        #print("new type is",new_expression.id.get_type(self))#how to get to the struct type? Idk
-        #honestly probably makes sense to return strings instead for all the get type methods bc will check in parsing for conflicts
-        #or add method to compare types tbh
         return new_expression.id.get_type(self)
 
     def check_type_equality(self, left_type: type_ast.Type, right_type: type_ast.Type):
