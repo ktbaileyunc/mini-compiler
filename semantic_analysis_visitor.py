@@ -97,6 +97,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 else:
                     found_symtab = self.current.parent
             else:
+                self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
                 return None
 
         if found_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
@@ -430,27 +431,36 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def get_lvalue_dot_type(self, lvalue: lvalue_ast.LValueDot):
         left_type = lvalue.left.get_type(self)
-        # if isinstance(left_type,type_ast.NotDeclaredType):
-        #     return type_ast.NotDeclaredType()
-        if not isinstance(left_type,type_ast.StructType):
+        if isinstance(left_type,type_ast.NotDeclaredType):
+            return type_ast.NotDeclaredType()
+        
+        if not isinstance(left_type, type_ast.StructType):
             self.errors.append(f"ERROR. left side of dot access must be struct. #{lvalue.linenum}")
-        else:
-            if isinstance(lvalue.left,lvalue_ast.LValueID):
-                temp = self.current
-                if lvalue.left.id.id not in self.current.data:
-                    print(f"looking for {lvalue.left.id.id} in parent")
-                    self.current = self.current.parent.data[lvalue.left.id.id].inst_fields
-                    lvalue_dot_type = lvalue.id.get_type(self)
-                    self.current = temp
-                else:
-                    self.current = self.current.data[lvalue.left.id.id].inst_fields
-                    lvalue_dot_type = lvalue.id.get_type(self)
-                if not isinstance(lvalue_dot_type,type_ast.NotDeclaredType):
-                    self.current.data[lvalue.id.id].undeclared_field=False
-                self.current = temp
-            else:
-                lvalue_dot_type = lvalue.id.get_type(self)
-            return lvalue_dot_type
+            return type_ast.NotDeclaredType()
+        
+        root = self.current
+        while root.parent:
+            root = root.parent
+
+        if left_type.name.id not in root.data or root.data[left_type.name.id].fields is None:
+            self.errors.append(f"ERROR. struct type {left_type.name.id} has not been declared. #{lvalue.linenum}")
+            return type_ast.NotDeclaredType()
+
+        fields = root.data[left_type.name.id].fields
+        if lvalue.id.id not in fields:
+            self.errors.append(f"ERROR. {lvalue.id.id} is not a field of {left_type.name.id}. #{lvalue.linenum}")
+            return type_ast.NotDeclaredType()
+
+        return fields[lvalue.id.id].type
+
+        struct_def = root.data.get(left_type.name.id)
+
+        field = struct_def.fields.get(lvalue.id.id) if struct_def and struct_def.fields else None
+        if field is None:
+            self.errors.append(f"ERROR. {lvalue.id.id} is not a field of {left_type.name.id}. #{lvalue.linenum}")
+            return type_ast.NotDeclaredType()
+        
+        return field.type
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
         #check if structure type is defined in get id type method?
