@@ -80,7 +80,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         # check that main returns an int
         elif not isinstance(self.function_symtab.data["main"].type, type_ast.IntType):
             self.errors.append(f"ERROR. main must return an int. #{self.function_symtab.data['main'].line_num}")
-        elif self.function_symtab.data["main"].params:
+        if self.function_symtab.data["main"].params:
             self.errors.append(f"ERROR. main cannot have parameters. #{self.function_symtab.data['main'].line_num}")
         
     def analyze_function(self, function: program_ast.Function):
@@ -91,7 +91,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
         # add formal parameters to function's symbol table
         for param in function.params:
-            self.visit_declaration(param)
+            # duplicates reported in visit_function !
+            if param.name.id not in self.current.data:
+                self.visit_declaration(param)
 
         # add locals to function's symbol table
         for local in function.locals:
@@ -105,11 +107,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if not isinstance(self.current.expected_return_type,type_ast.ReturnTypeVoid): 
             if len(function.body) == 0 or not self.valid_return(function.body[-1]):
                 self.errors.append(f"ERROR. function does not return. #{function.linenum}")
-        else: # void return
-            if len(function.body) == 0:
-                pass
-            elif self.valid_return(function.body[-1]):
-                self.errors.append(f"ERROR. function returns a value but should return void. #{function.body[-1].linenum}")
+                # return typechecking happens when visiting return statements
+
         self.current = self.global_symtab
 
     def visit_declaration(self, declaration: program_ast.Declaration) -> Any:
@@ -118,15 +117,15 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {declaration.name.id} already declared on line {self.current.data[declaration.name.id].line_num}. #{declaration.linenum}")
         else:
             if isinstance(declaration.type, type_ast.StructType):
-                # print("it is a struct type")
                 self.valid_struct_type(declaration)
+
             self.current.data[declaration.name.id] = SymTabEntry(declaration.type, declaration.linenum)
 
 
     def valid_struct_type(self, declaration: program_ast.Declaration):
         if declaration.type.name.id not in self.struct_symtab.data:
             self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
-        if self.struct_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
+        elif self.struct_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
             self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
 
     def visit_type_declaration(self, type_declaration: program_ast.TypeDeclaration) -> Any:
@@ -168,6 +167,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if function.name.id in self.function_symtab.data:
             self.errors.append(f"ERROR. {function.name.id} already declared on line {self.function_symtab.data[function.name.id].line_num}. #{function.linenum}")
             return
+
+        #check validity of struct return type
+        if isinstance(function.ret_type, type_ast.StructType):
+            struct_name = function.ret_type.name.id
+            if struct_name not in self.struct_symtab.data:
+                self.errors.append(f"ERROR. struct type {struct_name} has not been declared. #{function.linenum}")
+            elif self.struct_symtab.data[struct_name].line_num > function.linenum:
+                self.errors.append(f"ERROR. struct type {struct_name} used before declared. #{function.linenum}")
         
         self.function_symtab.data[function.name.id] = SymTabEntry(function.ret_type, function.linenum,params=[],function=function)
 
@@ -190,7 +197,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                     # return self.valid_return(statement.then_block.statements[-1])
                     return False
                 else:
-                    return self.valid_return(statement.then_block.statements[-1]) and self.valid_return(statement.else_block.statements[-1])
+                    then_returns = self.valid_return(statement.then_block.statements[-1]) if (len(statement.then_block.statements) != 0) else False
+                    else_returns = self.valid_return(statement.else_block.statements[-1]) if (len(statement.else_block.statements) != 0) else False
+                    return then_returns and else_returns
             case statement_ast.BlockStatement():
                 return self.valid_return(statement.statements[-1])
             case _:
@@ -279,7 +288,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_invocation_statement(self, invocation_statement: statement_ast.InvocationStatement) -> Any:
         """Visit a statement_ast.InvocationStatement node."""
-        #delegate error checking to visit_invocation_expression?
+        #delegate error checking to below
         self.get_function_invocation_type(invocation_statement.expression)
 
     def visit_println_statement(self, println_statement: statement_ast.PrintLnStatement) -> Any:
@@ -361,41 +370,26 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         """Visit a lvalue_ast.LValueID node."""
         pass
 
-    def get_identifier_type(self, identifier: expression_ast.IdentifierExpression) -> Any:
-        #todo: structure type must be defined but this should be checked in the dot expression part
+    def get_identifier_type(self, identifier: expression_ast.IdentifierExpression) -> type_ast.Type | None:
         if identifier.id in self.current.data:
             if identifier.linenum < self.current.data[identifier.id].line_num:
                 self.errors.append(f"ERROR. {identifier.id} used before declared. #{identifier.linenum}")
                 return type_ast.NotDeclaredType()
-            elif self.current.data[identifier.id].function is not None:
-                self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
-                return type_ast.NotDeclaredType()
-            # elif self.current.data[identifier.id].fields is not None:
-            #     self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
-            #     return type_ast.NotDeclaredType()
             return self.current.data[identifier.id].type
         elif identifier.id in self.global_symtab.data:
             if identifier.linenum < self.global_symtab.data[identifier.id].line_num:
                 self.errors.append(f"ERROR. {identifier.id} used before declared. #{identifier.linenum}")
                 return type_ast.NotDeclaredType()
-            # elif self.global_symtab.data[identifier.id].function is not None:
-            #     self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
-            # elif self.global_symtab.data[identifier.id].fields is not None:
-            #     self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
             return self.global_symtab.data[identifier.id].type
         else:
-            # print('didnt find',identifier.id)
             self.errors.append(f"ERROR. {identifier.id} not declared or not in scope. #{identifier.linenum}")
             return type_ast.NotDeclaredType()
 
-    def get_function_invocation_type(self, function: expression_ast.InvocationExpression) -> Any:
+    def get_function_invocation_type(self, function: expression_ast.InvocationExpression) -> type_ast.Type | None:
         if function.name.id in self.current.data:
             self.errors.append(f"ERROR. {function.name.id} redeclared as local. #{function.linenum}")
             return type_ast.NotDeclaredType()
         elif function.name.id in self.function_symtab.data:
-            # if self.global_symtab.data[function.name.id].function is None:
-            #     self.errors.append(f"ERROR. {function.name.id} is not a function. #{function.linenum}")
-            #     return type_ast.NotDeclaredType()
             if function.linenum < self.function_symtab.data[function.name.id].line_num:
                 self.errors.append(f"ERROR. {function.name.id} used before declared. #{function.linenum}")
                 return type_ast.NotDeclaredType()
@@ -408,9 +402,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                     arg_type = arg.get_type(self)
                     if isinstance(arg_type, type_ast.NotDeclaredType):
                         continue
-                    if arg_type is None:
-                        if not isinstance(param.type,type_ast.StructType):
-                            self.errors.append(f"ERROR. parameter {param.name.id} can't be null. #{arg.linenum}")
                     if not self.check_type_equality(param.type, arg_type):
                         self.errors.append(f"ERROR. parameter {param.name.id} to function {function.name.id} should be an {param.type}. #{arg.linenum}")
             return self.function_symtab.data[function.name.id].type
@@ -418,7 +409,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {function.name.id} not declared. #{function.linenum}")
             return type_ast.NotDeclaredType()
 
-    def binary_result_type(self, expression: expression_ast.BinaryExpression) -> Any:
+    def binary_result_type(self, expression: expression_ast.BinaryExpression) -> type_ast.Type | None:
+        # returns type of RESULT of operator
         match expression.operator:
             case expression_ast.Operator.TIMES:
                 return type_ast.IntType()
@@ -448,7 +440,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 print("operator type not defined.... weird")
                 return None
     
-    def get_binary_expression_type(self, expression: expression_ast.BinaryExpression):
+    def get_binary_expression_type(self, expression: expression_ast.BinaryExpression) -> type_ast.Type | None:
         left_type = expression.left.get_type(self)
         right_type = expression.right.get_type(self)
         result_type = self.binary_result_type(expression)
@@ -472,8 +464,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 self.errors.append(f"ERROR. null can't be compared to non-struct. #{expression.linenum}")
         return result_type
 
-    def unary_result_type(self, expression: expression_ast.UnaryExpression) -> Any:
-
+    def unary_result_type(self, expression: expression_ast.UnaryExpression) -> type_ast.Type | None:
+        # returns type of RESULT of operator
         match expression.operator:
             case expression_ast.Operator.NOT:
                 return type_ast.BoolType()
@@ -482,7 +474,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             case _:
                 return None
 
-    def get_unary_expression_type(self, expression: expression_ast.UnaryExpression):
+    def get_unary_expression_type(self, expression: expression_ast.UnaryExpression) -> type_ast.Type | None:
         operand_type = expression.operand.get_type(self)
         operator_type = self.get_operator_type(expression.operator)
         if isinstance(operand_type, type_ast.NotDeclaredType):
@@ -491,13 +483,14 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. {operand_type} can't be used with {expression.operator.value}. #{expression.linenum}")
         return self.unary_result_type(expression)
     
-    def get_dot_expression_type(self, expression: expression_ast.DotExpression) -> Any:
+    def get_dot_expression_type(self, expression: expression_ast.DotExpression) -> type_ast.Type | None:
         left_type = expression.left.get_type(self)
         if isinstance(left_type, type_ast.NotDeclaredType):
             return type_ast.NotDeclaredType()
         return self.get_field_type(left_type, expression.id.id, expression.linenum)
         
-    def get_operator_type(self, op: expression_ast.Operator):
+    def get_operator_type(self, op: expression_ast.Operator) -> type_ast.Type | None:
+        # returns the types an operator can TAKE
         match op:
             case expression_ast.Operator.TIMES:
                 return type_ast.IntType()
@@ -524,17 +517,17 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             case _: # eq and neq can take whatever type
                 return None
 
-    def get_lvalue_type(self, lvalue: lvalue_ast.LValueID):
+    def get_lvalue_type(self, lvalue: lvalue_ast.LValueID) -> type_ast.Type | None:
         return lvalue.id.get_type(self)
 
-    def get_lvalue_dot_type(self, lvalue: lvalue_ast.LValueDot):
+    def get_lvalue_dot_type(self, lvalue: lvalue_ast.LValueDot) -> type_ast.Type | None:
         left_type = lvalue.left.get_type(self)
         if isinstance(left_type,type_ast.NotDeclaredType):
             return type_ast.NotDeclaredType()
         
         return self.get_field_type(left_type, lvalue.id.id, lvalue.linenum)
 
-    def get_field_type(self, left_type: type_ast.Type, field_name: str, linenum: int):
+    def get_field_type(self, left_type: type_ast.Type, field_name: str, linenum: int) -> type_ast.Type | None:
         if isinstance(left_type, type_ast.NotDeclaredType):
             return type_ast.NotDeclaredType()
 
@@ -561,7 +554,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         self.errors.append(f"ERROR. {field_name} is not a field of {struct_name}. #{linenum}")
         return type_ast.NotDeclaredType()
 
-    def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
+    def get_new_expression_type(self, new_expression: expression_ast.NewExpression) -> type_ast.Type | None:
         name = new_expression.id.id
         if name not in self.struct_symtab.data:
             self.errors.append(f"ERROR. struct type {name} has not been declared. #{new_expression.linenum}")
@@ -571,7 +564,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             return type_ast.NotDeclaredType()
         return self.struct_symtab.data[name].type
 
-    def check_type_equality(self, left_type: type_ast.Type, right_type: type_ast.Type):
+    def check_type_equality(self, left_type: type_ast.Type, right_type: type_ast.Type) -> bool:
         match left_type:
             case type_ast.IntType():
                 return isinstance(right_type, type_ast.IntType)

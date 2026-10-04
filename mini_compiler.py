@@ -9,11 +9,13 @@ from semantic_analysis_visitor import SemAnalysisASTVisitor
 import argparse
 
 def parse_args(argv):
-    parser = argparse.ArgumentParser(description="a compiler for Mini.")
-    parser.add_argument("file", help="name of Mini input file")
-    parser.add_argument("-p", "--prettyprint", action="store_true", help="turn on AST pretty printer")
-    parser.add_argument("-s","--symtab",action="store_true",help="print symbol tables")
-    return parser.parse_args(argv)
+    # add command line arguments
+    argparser = argparse.ArgumentParser(description="a compiler for Mini")
+    argparser.add_argument("file", help="name of Mini input file")
+    argparser.add_argument("-p", "--prettyprint", action="store_true", help="pretty print AST")
+    argparser.add_argument("-s","--symtab",action="store_true",help="pretty(ish) print symbol tables")
+    # parse arguments
+    return argparser.parse_args(argv)
 
 def main(argv):
     args = parse_args(argv[1:])
@@ -25,32 +27,38 @@ def main(argv):
 
     if parser.getNumberOfSyntaxErrors() > 0:
         print("Syntax errors.")
-    else:
-        print("Parse successful.")
-        """Create AST."""
-        mini_ast_visitor = MiniToASTVisitor()
-        mini_ast = mini_ast_visitor.visitProgram(program_ctx)
-        print("AST created.")
+        return
+    
+    print("Parse successful.")
 
-        """[optional] Pretty print AST."""
-        if args.prettyprint:
-            pp_visitor = PPASTVisitor()
-            pp_str = mini_ast.accept(pp_visitor)
-            print(pp_str)
-            print("Done pretty printing.")
+    # Create AST
+    mini_ast_visitor = MiniToASTVisitor()
+    mini_ast = mini_ast_visitor.visitProgram(program_ctx)
+    print("AST created.")
 
-        """Create symbol tables."""
-        symtabs, errors = mini_ast.accept(SemAnalysisASTVisitor())
+    # Pretty print AST [-p]
+    if args.prettyprint:
+        pp_visitor = PPASTVisitor()
+        pp_str = mini_ast.accept(pp_visitor)
+        print(pp_str)
+        print("Done pretty printing AST.\n")
 
-        """[optional] pretty print symbol tables."""
-        if args.symtab:
-            print(*symtabs,sep="\n===========")
+    # Semantic analysis
+    symtabs, sem_errors = mini_ast.accept(SemAnalysisASTVisitor())
 
-        if errors:
-            """Print errors."""
-            print(*errors, sep="\n")
-        
-        print(f"ERRORS FOUND {len(errors)}")
+    # Pretty print symbol tables [-s]
+    if args.symtab:
+        print(*symtabs,sep="\n===========")
+        print("Done pretty printing symbol tables.\n")
+
+    # print semantic analysis errors
+    if sem_errors:
+        print(*sem_errors, sep="\n")
+
+    print(f"ERRORS FOUND {len(sem_errors)}") # will eventually move this into above if block but necessary for ms1 autograder?
+
+    if sem_errors:
+        return
 
 if __name__ == '__main__':
     main(sys.argv)
