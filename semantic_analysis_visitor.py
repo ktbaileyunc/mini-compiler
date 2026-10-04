@@ -34,40 +34,50 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     symtabs: list[SymTab] = []
     current: SymTab = None
     global_symtab: SymTab = None
+    struct_symtab: SymTab = None
 
     def visit_program(self, program: program_ast.Program):
         self.errors = []
         self.symtabs = []
 
+        # create global symtab (functions and vars)
         global_symtab = SymTab(name="global", parent=None, data={})
+        self.symtabs.append(global_symtab)
         self.global_symtab = global_symtab
         self.current = global_symtab
 
-        self.symtabs.append(global_symtab)
-        for tdecl in program.types: #structs
+        # create struct symtab (structure names)
+        struct_symtab = SymTab(name="struct-defs", parent=None, data={})
+        self.struct_symtab = struct_symtab
+        self.symtabs.append(struct_symtab)
+
+        for tdecl in program.types: # structs
             self.visit_type_declaration(tdecl)
         
-        for decl in program.declarations:
+        for decl in program.declarations: # global vars
             self.visit_declaration(decl)
 
-        for func in program.functions:
+        for func in program.functions: # functions
             self.visit_function(func) 
 
         for func in program.functions:
             self.analyze_function(func)
+
         # check main
-        # if ("main" not in self.current.data):
-        #     self.errors.append(f"ERROR. main function not declared. #0")
-        if "main" not in global_symtab.data:
+        self.check_main()
+
+        return self.symtabs, self.errors
+
+    def check_main(self):
+        if "main" not in self.global_symtab.data:
             self.errors.append(f"ERROR. main function not declared. #0")
         elif not self.current.data['main'].function:
             self.errors.append(f"ERROR. main is not declared as a function. #{self.current.data['main'].line_num}")
         elif not isinstance(self.current.data["main"].type, type_ast.IntType):
             self.errors.append(f"ERROR. main must return an int. #{self.current.data['main'].line_num}")
-
-        return self.symtabs, self.errors
-
+        
     def analyze_function(self, function: program_ast.Function):
+        # create function symbol table
         func_symtab = SymTab(function.name.id,parent=self.global_symtab,data={},expected_return_type=function.ret_type)
         self.symtabs.append(func_symtab)
         self.current = func_symtab
@@ -103,17 +113,17 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
 
     def valid_struct_type(self, declaration: program_ast.Declaration):
-        if declaration.type.name.id not in self.global_symtab.data:
-            self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared in parent. #{declaration.linenum}")
-        if self.global_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
+        if declaration.type.name.id not in self.struct_symtab.data:
+            self.errors.append(f"ERROR. struct type {declaration.type.name.id} has not been declared. #{declaration.linenum}")
+        if self.struct_symtab.data[declaration.type.name.id].line_num > declaration.linenum:
             self.errors.append(f"ERROR. must declare struct type before declaring struct instance. #{declaration.linenum}")
 
     def visit_type_declaration(self, type_declaration: program_ast.TypeDeclaration) -> Any:
         """Visit a program_ast.TypeDeclaration node."""
-        if type_declaration.name.id in self.current.data:
-            self.errors.append(f"ERROR. {type_declaration.name.id} already declared on line {self.current.data[type_declaration.name.id].line_num}. #{type_declaration.linenum}")
+        if type_declaration.name.id in self.struct_symtab.data:
+            self.errors.append(f"ERROR. {type_declaration.name.id} already declared on line {self.struct_symtab.data[type_declaration.name.id].line_num}. #{type_declaration.linenum}")
         else:
-            self.current.data[type_declaration.name.id] = SymTabEntry(
+            self.struct_symtab.data[type_declaration.name.id] = SymTabEntry(
                 type=type_ast.StructType(linenum=type_declaration.linenum,
                 name=type_declaration.name),
                 line_num=type_declaration.linenum,
@@ -121,21 +131,25 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
             #add fields to symbol table entry
             for field in type_declaration.fields:
-                if field.name.id in [f.name.id for f in self.current.data[type_declaration.name.id].fields]:
+                #check if field is already delcared for struct
+                if field.name.id in [f.name.id for f in self.struct_symtab.data[type_declaration.name.id].fields]:
                     self.errors.append(f"ERROR. {field.name.id} field in {type_declaration.name.id} already declared. #{field.linenum}")
                 else:
                     #typecheck fields (primitive or prev declared struct)
                     if isinstance(field.type,type_ast.BoolType) or isinstance(field.type,type_ast.IntType):
                         pass
                     elif isinstance(field.type,type_ast.StructType):
-                        if field.type.name.id not in self.global_symtab.data:
+                        if field.type.name.id not in self.struct_symtab.data:
                             self.errors.append(f"ERROR. struct type {field.type.name.id} has not been declared. #{field.linenum}")
-                        elif self.global_symtab.data[field.type.name.id].fields is None:
-                            self.errors.append(f"ERROR. {field.type.name.id} is not a declared as struct. #{field.linenum}")
-                        elif self.global_symtab.data[field.type.name.id].line_num > field.linenum:
+                        # elif self.struct_symtab.data[field.type.name.id].fields is None:
+                        #     self.errors.append(f"ERROR. {field.type.name.id} is not a declared as struct. #{field.linenum}")
+                        elif self.struct_symtab.data[field.type.name.id].line_num > field.linenum:
                             self.errors.append(f"ERROR. struct type {field.type.name.id} declared below use. #{field.linenum}")
-                    self.current.data[type_declaration.name.id].fields.append(field)
-        pass
+                    else:
+                        #idk what type this would be, but...?
+                        self.errors.append(f"ERROR. struct field {field.name.id} cannot be an {field.type}. #{field.linenum}")
+
+                    self.struct_symtab.data[type_declaration.name.id].fields.append(field)
 
     def visit_function(self, function: program_ast.Function) -> Any:
         """Visit a program_ast.Function node."""
@@ -345,9 +359,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             elif self.current.data[identifier.id].function is not None:
                 self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
                 return type_ast.NotDeclaredType()
-            elif self.current.data[identifier.id].fields is not None:
-                self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
-                return type_ast.NotDeclaredType()
+            # elif self.current.data[identifier.id].fields is not None:
+            #     self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
+            #     return type_ast.NotDeclaredType()
             return self.current.data[identifier.id].type
         elif identifier.id in self.global_symtab.data:
             if identifier.linenum < self.global_symtab.data[identifier.id].line_num:
@@ -355,8 +369,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 return type_ast.NotDeclaredType()
             elif self.global_symtab.data[identifier.id].function is not None:
                 self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
-            elif self.global_symtab.data[identifier.id].fields is not None:
-                self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
+            # elif self.global_symtab.data[identifier.id].fields is not None:
+            #     self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
             return self.global_symtab.data[identifier.id].type
         else:
             # print('didnt find',identifier.id)
@@ -518,14 +532,15 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             return type_ast.NotDeclaredType()
 
         struct_name = left_type.name.id
-        if struct_name not in self.global_symtab.data or self.global_symtab.data[struct_name].fields is None:
+        # if struct_name not in self.global_symtab.data or self.global_symtab.data[struct_name].fields is None:
+        if struct_name not in self.struct_symtab.data:
             self.errors.append(f"ERROR. struct type {struct_name} has not been declared. #{linenum}") 
             return type_ast.NotDeclaredType()
-        elif self.global_symtab.data[struct_name].line_num > linenum:
-            self.errors.append(f"ERROR. struct type {struct_name} has not been declared. #{linenum}")
+        elif self.struct_symtab.data[struct_name].line_num > linenum:
+            self.errors.append(f"ERROR. struct type {struct_name} used before declared. #{linenum}")
             return type_ast.NotDeclaredType()
 
-        fields = self.global_symtab.data[struct_name].fields
+        fields = self.struct_symtab.data[struct_name].fields
 
         for f in fields:
             if f.name.id == field_name:
@@ -537,16 +552,13 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def get_new_expression_type(self, new_expression: expression_ast.NewExpression):
         name = new_expression.id.id
-        if name not in self.global_symtab.data:
+        if name not in self.struct_symtab.data:
             self.errors.append(f"ERROR. struct type {name} has not been declared. #{new_expression.linenum}")
             return type_ast.NotDeclaredType()
-        elif self.global_symtab.data[name].line_num > new_expression.linenum:
+        elif self.struct_symtab.data[name].line_num > new_expression.linenum:
             self.errors.append(f"ERROR. struct type {name} is not in scope yet. #{new_expression.linenum}")
             return type_ast.NotDeclaredType()
-        elif self.global_symtab.data[name].fields is None:
-            self.errors.append(f"ERROR. {name} is not a struct type. #{new_expression.linenum}")
-            return type_ast.NotDeclaredType()
-        return self.global_symtab.data[name].type
+        return self.struct_symtab.data[name].type
 
     def check_type_equality(self, left_type: type_ast.Type, right_type: type_ast.Type):
         match left_type:
