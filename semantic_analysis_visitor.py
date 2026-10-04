@@ -1,32 +1,31 @@
 from __future__ import annotations
-from pprint import pprint
 from miniast import mini_ast, program_ast, type_ast, statement_ast, expression_ast, lvalue_ast
 from typing import Any
 from dataclasses import dataclass
 
 @dataclass
 class SymTabEntry:
+    # value for symbol table dict entries
     type: type_ast.Type
     line_num: int
     fields: list[program_ast.Declaration] | None = None
     params: list[program_ast.Declaration] | None = None
     function: program_ast.Function | None = None
     written: bool = False
-    # inst_fields: SymTab | None = None
-    # undeclared_field: bool = False
 
     def __repr__(self):
+        # representation for printing
         return f"type: {self.type} | line num: {self.line_num}{f' | fields: {self.fields}' if self.fields else ''}{f' | params: {self.params}' if self.params != None else ''}\n"
 
 @dataclass
 class SymTab:
     name: str
     parent: SymTab | None
-    data: dict[str, SymTabEntry] 
-    # struct_namespace: bool = False
+    data: dict[str, SymTabEntry] # main dictionary
     expected_return_type: type_ast.ReturnType | None = None
 
     def __repr__(self):
+        # representation for printing
         return f"\nSymbol Table: {self.name}\nParent: {self.parent.name if self.parent is not None else 'none'}\nReturn type: {self.expected_return_type if self.expected_return_type else 'n/a'}\nContents:\n{self.data}\n"
 
 class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
@@ -75,33 +74,42 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         return self.symtabs, self.errors
 
     def check_main(self):
+        # check that main is declared
         if "main" not in self.function_symtab.data:
             self.errors.append(f"ERROR. main function not declared. #0")
+        # check that main returns an int
         elif not isinstance(self.function_symtab.data["main"].type, type_ast.IntType):
             self.errors.append(f"ERROR. main must return an int. #{self.function_symtab.data['main'].line_num}")
+        elif self.function_symtab.data["main"].params:
+            self.errors.append(f"ERROR. main cannot have parameters. #{self.function_symtab.data['main'].line_num}")
         
     def analyze_function(self, function: program_ast.Function):
-        # create function symbol table
+        # create function symbol table (one per function decl not one per invocation)
         func_symtab = SymTab(function.name.id,parent=self.global_symtab,data={},expected_return_type=function.ret_type)
         self.symtabs.append(func_symtab)
         self.current = func_symtab
 
-        if function.name.id == 'main' and function.params:
-            self.errors.append(f"ERROR. main cannot have any parameters. #{function.linenum}")
-
+        # add formal parameters to function's symbol table
         for param in function.params:
             self.visit_declaration(param)
 
+        # add locals to function's symbol table
         for local in function.locals:
             self.visit_declaration(local)
 
+        # analyze and type-check statements
         for stmt in function.body:
             stmt.accept(self)
 
-        if not isinstance(self.current.expected_return_type,type_ast.ReturnTypeVoid):
+        # check for valid return
+        if not isinstance(self.current.expected_return_type,type_ast.ReturnTypeVoid): 
             if len(function.body) == 0 or not self.valid_return(function.body[-1]):
                 self.errors.append(f"ERROR. function does not return. #{function.linenum}")
-
+        else: # void return
+            if len(function.body) == 0:
+                pass
+            elif self.valid_return(function.body[-1]):
+                self.errors.append(f"ERROR. function returns a value but should return void. #{function.body[-1].linenum}")
         self.current = self.global_symtab
 
     def visit_declaration(self, declaration: program_ast.Declaration) -> Any:
