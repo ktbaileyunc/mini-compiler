@@ -77,11 +77,13 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         # check that main is declared
         if "main" not in self.function_symtab.data:
             self.errors.append(f"ERROR. main function not declared. #0")
-        # check that main returns an int
-        elif not isinstance(self.function_symtab.data["main"].type, type_ast.IntType):
-            self.errors.append(f"ERROR. main must return an int. #{self.function_symtab.data['main'].line_num}")
-        if self.function_symtab.data["main"].params:
-            self.errors.append(f"ERROR. main cannot have parameters. #{self.function_symtab.data['main'].line_num}")
+        else:
+            # check that main returns an int
+            if not isinstance(self.function_symtab.data["main"].type, type_ast.IntType):
+                self.errors.append(f"ERROR. main must return an int. #{self.function_symtab.data['main'].line_num}")
+            # check if main has parameters
+            if self.function_symtab.data["main"].params:
+                self.errors.append(f"ERROR. main cannot have parameters. #{self.function_symtab.data['main'].line_num}")
         
     def analyze_function(self, function: program_ast.Function):
         # create function symbol table (one per function decl not one per invocation)
