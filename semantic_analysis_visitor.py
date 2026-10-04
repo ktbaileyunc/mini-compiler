@@ -35,16 +35,22 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     current: SymTab = None
     global_symtab: SymTab = None
     struct_symtab: SymTab = None
+    function_symtab: SymTab = None
 
     def visit_program(self, program: program_ast.Program):
         self.errors = []
         self.symtabs = []
 
-        # create global symtab (functions and vars)
-        global_symtab = SymTab(name="global", parent=None, data={})
+        # create global symtab (variables)
+        global_symtab = SymTab(name="global-defs", parent=None, data={})
         self.symtabs.append(global_symtab)
         self.global_symtab = global_symtab
         self.current = global_symtab
+
+        # create function symtab
+        function_symtab = SymTab(name="function-defs", parent=None, data={})
+        self.symtabs.append(function_symtab)
+        self.function_symtab = function_symtab
 
         # create struct symtab (structure names)
         struct_symtab = SymTab(name="struct-defs", parent=None, data={})
@@ -69,11 +75,9 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         return self.symtabs, self.errors
 
     def check_main(self):
-        if "main" not in self.global_symtab.data:
+        if "main" not in self.function_symtab.data:
             self.errors.append(f"ERROR. main function not declared. #0")
-        elif not self.current.data['main'].function:
-            self.errors.append(f"ERROR. main is not declared as a function. #{self.current.data['main'].line_num}")
-        elif not isinstance(self.current.data["main"].type, type_ast.IntType):
+        elif not isinstance(self.function_symtab.data["main"].type, type_ast.IntType):
             self.errors.append(f"ERROR. main must return an int. #{self.current.data['main'].line_num}")
         
     def analyze_function(self, function: program_ast.Function):
@@ -86,8 +90,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             self.errors.append(f"ERROR. main cannot have any parameters. #{function.linenum}")
 
         for param in function.params:
-            if param.name.id not in self.current.data:
-                self.visit_declaration(param)
+            self.visit_declaration(param)
 
         for local in function.locals:
             self.visit_declaration(local)
@@ -153,19 +156,19 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_function(self, function: program_ast.Function) -> Any:
         """Visit a program_ast.Function node."""
-        #add func decl to global symtab
-        if function.name.id in self.current.data:
+        #add func decl to function symtab
+        if function.name.id in self.function_symtab.data:
             self.errors.append(f"ERROR. {function.name.id} already declared on line {self.current.data[function.name.id].line_num}. #{function.linenum}")
             return
         
-        self.current.data[function.name.id] = SymTabEntry(function.ret_type, function.linenum,params=[],function=function)
+        self.function_symtab.data[function.name.id] = SymTabEntry(function.ret_type, function.linenum,params=[],function=function)
 
         for param in function.params:
-            if param.name.id in [p.name.id for p in self.current.data[function.name.id].params]:
+            if param.name.id in [p.name.id for p in self.function_symtab.data[function.name.id].params]:
                 self.errors.append(f"ERROR. duplicate parameter {param.name.id} in {function.name.id}. #{param.linenum}")
             else:
                 #add to params dict
-                self.current.data[function.name.id].params.append(param)
+                self.function_symtab.data[function.name.id].params.append(param)
 
     def valid_return(self, statement: statement_ast.Statement):
         match statement:
@@ -381,15 +384,15 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if function.name.id in self.current.data:
             self.errors.append(f"ERROR. {function.name.id} redeclared as local. #{function.linenum}")
             return type_ast.NotDeclaredType()
-        elif function.name.id in self.global_symtab.data:
-            if self.global_symtab.data[function.name.id].function is None:
-                self.errors.append(f"ERROR. {function.name.id} is not a function. #{function.linenum}")
-                return type_ast.NotDeclaredType()
-            if function.linenum < self.global_symtab.data[function.name.id].line_num:
+        elif function.name.id in self.function_symtab.data:
+            # if self.global_symtab.data[function.name.id].function is None:
+            #     self.errors.append(f"ERROR. {function.name.id} is not a function. #{function.linenum}")
+            #     return type_ast.NotDeclaredType()
+            if function.linenum < self.function_symtab.data[function.name.id].line_num:
                 self.errors.append(f"ERROR. {function.name.id} used before declared. #{function.linenum}")
                 return type_ast.NotDeclaredType()
 
-            expected_params = self.global_symtab.data[function.name.id].params
+            expected_params = self.function_symtab.data[function.name.id].params
             if len(expected_params) != len(function.arguments):
                 self.errors.append(f"ERROR. {function.name.id} expects {len(expected_params)} params but got {len(function.arguments)}. #{function.linenum}")
             else:
@@ -402,7 +405,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                             self.errors.append(f"ERROR. parameter {param.name.id} can't be null. #{arg.linenum}")
                     if not self.check_type_equality(param.type, arg_type):
                         self.errors.append(f"ERROR. parameter {param.name.id} to function {function.name.id} should be an {param.type}. #{arg.linenum}")
-            return self.global_symtab.data[function.name.id].type
+            return self.function_symtab.data[function.name.id].type
         else:
             self.errors.append(f"ERROR. {function.name.id} not declared. #{function.linenum}")
             return type_ast.NotDeclaredType()
