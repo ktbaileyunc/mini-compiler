@@ -78,7 +78,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         if "main" not in self.function_symtab.data:
             self.errors.append(f"ERROR. main function not declared. #0")
         elif not isinstance(self.function_symtab.data["main"].type, type_ast.IntType):
-            self.errors.append(f"ERROR. main must return an int. #{self.current.data['main'].line_num}")
+            self.errors.append(f"ERROR. main must return an int. #{self.function_symtab.data['main'].line_num}")
         
     def analyze_function(self, function: program_ast.Function):
         # create function symbol table
@@ -158,7 +158,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         """Visit a program_ast.Function node."""
         #add func decl to function symtab
         if function.name.id in self.function_symtab.data:
-            self.errors.append(f"ERROR. {function.name.id} already declared on line {self.current.data[function.name.id].line_num}. #{function.linenum}")
+            self.errors.append(f"ERROR. {function.name.id} already declared on line {self.function_symtab.data[function.name.id].line_num}. #{function.linenum}")
             return
         
         self.function_symtab.data[function.name.id] = SymTabEntry(function.ret_type, function.linenum,params=[],function=function)
@@ -370,8 +370,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             if identifier.linenum < self.global_symtab.data[identifier.id].line_num:
                 self.errors.append(f"ERROR. {identifier.id} used before declared. #{identifier.linenum}")
                 return type_ast.NotDeclaredType()
-            elif self.global_symtab.data[identifier.id].function is not None:
-                self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
+            # elif self.global_symtab.data[identifier.id].function is not None:
+            #     self.errors.append(f"ERROR. {identifier.id} is a function; can't be used here. #{identifier.linenum}")
             # elif self.global_symtab.data[identifier.id].fields is not None:
             #     self.errors.append(f"ERROR. {identifier.id} is a struct; can't be used here. #{identifier.linenum}")
             return self.global_symtab.data[identifier.id].type
