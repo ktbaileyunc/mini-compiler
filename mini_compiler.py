@@ -48,7 +48,7 @@ def main(argv):
 
     # Pretty print symbol tables [-s]
     if args.symtab:
-        print(*symtabs,sep="\n===========")
+        print(*symtabs,sep="\n--------------------------------")
         print("Done pretty printing symbol tables.\n")
 
     # print semantic analysis errors

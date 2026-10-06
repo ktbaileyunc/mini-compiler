@@ -11,7 +11,6 @@ class SymTabEntry:
     fields: list[program_ast.Declaration] | None = None
     params: list[program_ast.Declaration] | None = None
     function: program_ast.Function | None = None
-    written: bool = False
 
     def __repr__(self):
         # representation for printing
@@ -248,7 +247,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
                 return #null assigned to struct, that is fine, and we dont need to check that types match
         #otherwise, types have to match
         elif not self.check_type_equality(target_type,source_type):
-            self.errors.append(f"ERROR. {source_type.accept(self)} cannot be assigned to {target_type.accept(self)}. #{assignment_statement.linenum}")
+            self.errors.append(f"ERROR. {source_type} cannot be assigned to {target_type}. #{assignment_statement.linenum}")
 
 
     def visit_block_statement(self, block_statement: statement_ast.BlockStatement) -> Any:
@@ -492,7 +491,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         return self.get_field_type(left_type, expression.id.id, expression.linenum)
         
     def get_operator_type(self, op: expression_ast.Operator) -> type_ast.Type | None:
-        # returns the types an operator can TAKE
+        # returns the type of OPERANDS an operator can take
+        # equality operators return None bc they can take any type
         match op:
             case expression_ast.Operator.TIMES:
                 return type_ast.IntType()
