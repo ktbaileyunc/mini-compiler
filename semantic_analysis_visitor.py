@@ -222,14 +222,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         #check if target is null
         if not target_type:
             self.errors.append(f"ERROR. target cannot be null. #{assignment_statement.linenum}")
-        
-        # #only acceptable type mismatch: null and struct
-        # elif not source_type:
-        #     if not (isinstance(target_type,type_ast.StructType)):
-        #         self.errors.append(f"ERROR. only structs can be assigned null. #{assignment_statement.linenum}")
-        #     else:
-        #         return #null assigned to struct, that is fine, and we dont need to check that types match
-        #otherwise, types have to match
         elif not self.check_type_equality(target_type,source_type):
             self.errors.append(f"ERROR. {source_type} cannot be assigned to {target_type}. #{assignment_statement.linenum}")
 
@@ -431,15 +423,6 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             if isinstance(left_type, type_ast.BoolType) or isinstance(right_type, type_ast.BoolType):
                 self.errors.append(f"ERROR. bool can't be used with {expression.operator.value}. #{expression.linenum}")
                 return None
-            # #if one side is null the other side must be a struct
-            # elif not left_type and not isinstance(right_type, type_ast.StructType):
-            #     self.errors.append(f"ERROR. null can't be compared to non-struct. #{expression.linenum}")
-            #     return None
-            # #if one side is null the other side must be a struct
-            # elif not right_type and not isinstance(left_type, type_ast.StructType):
-            #     self.errors.append(f"ERROR. null can't be compared to non-struct. #{expression.linenum}")
-            #     return None
-        #bool or int, depending on the operator
         return result_type
 
     def unary_result_type(self, expression: expression_ast.UnaryExpression) -> type_ast.Type | None:
