@@ -229,10 +229,8 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
     def visit_assignment_statement(self, assignment_statement: statement_ast.AssignmentStatement) -> Any:
         """Visit a statement_ast.AssignmentStatement node."""
         target_type = assignment_statement.target.get_type(self)
-        # print("target type",target_type,assignment_statement.linenum)
         source_type = assignment_statement.source.get_type(self)
-        # print("source type",source_type,assignment_statement.linenum)
-        # print(type(assignment_statement.source), source_type)
+        #check LHS is a variable?
         if isinstance(target_type, type_ast.NotDeclaredType) or isinstance(source_type, type_ast.NotDeclaredType):
             return #already caught when visiting expr
 
@@ -259,12 +257,10 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
 
     def visit_conditional_statement(self, conditional_statement: statement_ast.ConditionalStatement) -> Any:
         """Visit a statement_ast.ConditionalStatement node."""
-        # conditional_statement.guard.accept(self)
-        conditional_statement.then_block.accept(self)
-        conditional_statement.else_block.accept(self)
-
         if not isinstance(conditional_statement.guard.get_type(self), type_ast.BoolType):
             self.errors.append(f"ERROR. guard must be a boolean. #{conditional_statement.linenum}")
+        conditional_statement.then_block.accept(self)
+        conditional_statement.else_block.accept(self)
         
         return
 
@@ -446,23 +442,29 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
         right_type = expression.right.get_type(self)
         result_type = self.binary_result_type(expression)
         if isinstance(left_type, type_ast.NotDeclaredType) or isinstance(right_type, type_ast.NotDeclaredType):
-            return result_type
+            return type_ast.NotDeclaredType()
         op_type = self.get_operator_type(expression.operator)
 
         if left_type and right_type and not self.check_type_equality(left_type, right_type):
             self.errors.append(f"ERROR. type mismatch in binary expression. #{expression.linenum}")
+            return type_ast.NotDeclaredType()
         elif op_type and not (isinstance(left_type, type(op_type)) and isinstance(right_type, type(op_type))):
             bad_type = left_type if not isinstance(left_type, type(op_type)) else right_type
             self.errors.append(f"ERROR. {bad_type} can't be used with {expression.operator.value}. #{expression.linenum}")
+            return type_ast.NotDeclaredType()
         elif not op_type:
             if isinstance(left_type, type_ast.BoolType):
                 self.errors.append(f"ERROR. bool can't be used with {expression.operator.value}. #{expression.linenum}")
+                return type_ast.NotDeclaredType()
             elif isinstance(right_type, type_ast.BoolType):
                 self.errors.append(f"ERROR. bool can't be used with {expression.operator.value}. #{expression.linenum}")
+                return type_ast.NotDeclaredType()
             elif not left_type and not isinstance(right_type, type_ast.StructType):
                 self.errors.append(f"ERROR. null can't be compared to non-struct. #{expression.linenum}")
+                return type_ast.NotDeclaredType()
             elif not right_type and not isinstance(left_type, type_ast.StructType):
                 self.errors.append(f"ERROR. null can't be compared to non-struct. #{expression.linenum}")
+                return type_ast.NotDeclaredType()
         return result_type
 
     def unary_result_type(self, expression: expression_ast.UnaryExpression) -> type_ast.Type | None:
@@ -482,6 +484,7 @@ class SemAnalysisASTVisitor(mini_ast.ASTVisitor):
             return operator_type
         if operator_type and not isinstance(operand_type,type(operator_type)):
             self.errors.append(f"ERROR. {operand_type} can't be used with {expression.operator.value}. #{expression.linenum}")
+            return type_ast.NotDeclaredType()
         return self.unary_result_type(expression)
     
     def get_dot_expression_type(self, expression: expression_ast.DotExpression) -> type_ast.Type | None:
