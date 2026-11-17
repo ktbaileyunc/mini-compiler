@@ -144,7 +144,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
             if symtab.parent is self.global_symtab and symtab.name == function.name.id:
                 self.local_symtab = symtab
                 break
-
+        self.semantic_analysis.current = self.local_symtab 
         self.local_ar = ActivationRecord({}) #new AR
 
         # Allocate space in AR for params and locals
@@ -214,7 +214,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
                 self.emit("la", "t1", name)
                 self.store("t0", 0, "t1")
         else: #dotted, have to do offset stuff
-            base_loc = assignment_statement.target.accept(self)
+            base_loc = assignment_statement.target.left.accept(self)
             offset = self.get_field_offset(self.get_struct_type(assignment_statement.target.left),assignment_statement.target.id.id)
             self.load("t0", *source_slot)  
             self.load("t1",*base_loc) #get base addr of obj
