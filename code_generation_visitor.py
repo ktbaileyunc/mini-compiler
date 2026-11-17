@@ -175,8 +175,8 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
             self.emit("addi","t0","zero","2") #if there are 2 args, we have an input file
             self.emit("bne","a0","t0",label_main_start) #if not, skip this stuff
             self.load("a0",4,"a1") # load the filepath 
-            self.emit("la","a1","Linput_file_ptr") # load address of filepath home location 
-            self.store("a0",0,"a1") # save the filepath to its home location
+            self.emit("la","t0","Linput_file_ptr") # load address of filepath home location in globals
+            self.store("a0",0,"t0") # save the filepath to its home location
             self.emit("j",label_main_start)
             self.emit_label(label_main_start)
             
@@ -352,10 +352,11 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         operand_slot = unary_expression.operand.accept(self)
         result_slot = self.new_temp_slot()
         self.load("t0",*operand_slot)
-        if isinstance(unary_expression.operator, expression_ast.Operator.MINUS):
-            self.emit("sub","t1","zero","t0") #subtract from 0 to negate
-        elif isinstance(unary_expression.operator,expression_ast.Operator.NOT):
-            self.emit("xori","t1","t0","1") #xor with 1 to flip bit
+        match unary_expression.operator:
+            case expression_ast.Operator.MINUS:
+                self.emit("sub","t1","zero","t0") #subtract from 0 to negate
+            case expression_ast.Operator.NOT:
+                 self.emit("xori","t1","t0","1") #xor with 1 to flip bit
         self.store("t1",*result_slot)
         return result_slot
 
