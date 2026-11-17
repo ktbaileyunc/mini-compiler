@@ -8,6 +8,7 @@ codegen-test/
 *.code-workspace
 berkeley_utils.s
 read_int.s
+primes.s
 
 # antlr-generated files
 *.interp
@@ -15,3 +16,4 @@ read_int.s
 MiniParser.py
 MiniVisitor.py
 MiniLexer.py
+code_generation_visitor.py

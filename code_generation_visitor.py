@@ -321,7 +321,8 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
 
     def visit_read_expression(self, read_expression: expression_ast.ReadExpression) -> Any:
         """Visit an expression_ast.ReadExpression node."""
-        self.load("t0",0,"Linput_file_ptr")
+        self.emit("la","t1","Linput_file_ptr")
+        self.load("t0",0,"t1")
         self.emit("jal","read_int")
         slot = self.new_temp_slot()
         self.store("a0",*slot)
