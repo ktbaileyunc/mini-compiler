@@ -94,18 +94,18 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         """store an immediate on the stack and return its location."""
         slot = self.new_temp_slot()
         self.emit("li","t0",imm) #put imm into reg
-        self.load("t0",*slot)
+        self.store("t0",*slot)
         return slot
 
     def get_var_slot(self,name:str):
         """get location of variable OR load a global onto the stack"""
         if name in self.local_ar.locals_offsets:
             return self.get_location(name)
-        else:
-            slot = self.new_temp_slot()
-            self.emit("lw",("t0",name))
-            self.store("t0",*slot)
-            return slot
+        slot = self.new_temp_slot()
+        self.emit("la","t0", name)
+        self.load("t0",0,"t0")
+        self.store("t0", *slot)
+        return slot
 
     
     def visit_program(self, program: program_ast.Program) -> Any:
@@ -139,6 +139,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
     def visit_function(self, function: program_ast.Function) -> Any:
         """Visit a program_ast.Function node."""
         # Find local symtab for function
+        saved_scope = self.semantic_analysis.current
         for symtab in self.semantic_analysis.symtabs:
             if symtab.parent is self.global_symtab and symtab.name == function.name.id:
                 self.local_symtab = symtab
@@ -194,6 +195,8 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
 
         prologue.ops = ("sp","sp",-frame_size) # update prologue now that we know frame size
 
+        self.semantic_analysis.current = saved_scope
+
     def add_stmt_code(self, stmt: statement_ast.Statement):
         self.temp_curr = self.temp_base #no need for temps from other statements... Should be in source code variables
         stmt.accept(self) #visit stmt
@@ -202,13 +205,18 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         """Visit a statement_ast.AssignmentStatement node."""
         #get location of RHS
         source_slot = assignment_statement.source.accept(self)
-        self.load("t0",*source_slot) #load RHS
         if isinstance(assignment_statement.target,lvalue_ast.LValueID): #simple store (LHS on stack)
-            target_slot = self.get_location(assignment_statement.target.id.id)
-            self.store("t1",*target_slot)
+            self.load("t0", *source_slot)
+            name = assignment_statement.target.id.id
+            if name in self.local_ar.locals_offsets:
+                self.store("t0", *self.get_location(name))
+            else:
+                self.emit("la", "t1", name)
+                self.store("t0", 0, "t1")
         else: #dotted, have to do offset stuff
             base_loc = assignment_statement.target.accept(self)
             offset = self.get_field_offset(self.get_struct_type(assignment_statement.target.left),assignment_statement.target.id.id)
+            self.load("t0", *source_slot)  
             self.load("t1",*base_loc) #get base addr of obj
             self.store("t0",offset,"t1")
 
@@ -252,7 +260,8 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
     def visit_delete_statement(self, delete_statement: statement_ast.DeleteStatement) -> Any:
         """Visit a statement_ast.DeleteStatement node."""
         self.load("t0", *delete_statement.expression.accept(self))
-        self.emit("free","t0") #berkeley utils
+        self.emit("mv","a0","t0")
+        self.emit("jal","free")
 
     def visit_invocation_statement(self, invocation_statement: statement_ast.InvocationStatement) -> Any:
         """Visit a statement_ast.InvocationStatement node."""
@@ -284,7 +293,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
     def visit_dot_expression(self, dot_expression: expression_ast.DotExpression) -> Any:
         """Visit an expression_ast.DotExpression node"""
         base_loc = dot_expression.left.accept(self) #Returns memory loc of base struct, will recurse if left is also a dotexpression
-        offset = self.get_field_offset(self,self.get_struct_type(dot_expression.left), dot_expression.id.id)
+        offset = self.get_field_offset(self.get_struct_type(dot_expression.left), dot_expression.id.id)
         slot = self.new_temp_slot()
         self.load("t0",*base_loc) #load ptr to struct
         self.load("t1",offset,"t0") #load actual field
@@ -307,12 +316,13 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         """Visit an expression_ast.NewExpression node."""
         size = len(self.struct_symtab.data[new_expression.id.id].fields) * 4
         #every field is 1 word, either an int/bool or a ptr
-        slot = self.new_temp_slot
+        slot = self.new_temp_slot()
         #put size in t0
         self.emit("li","t0",size)
         #put on heap
-        self.emit("malloc", "t0") #idk if this is right
-        self.store("t0", *slot)
+        self.emit("li", "a0", size)
+        self.emit("jal", "malloc")
+        self.store("a0", *slot)
         return slot
 
     def visit_null_expression(self, null_expression: expression_ast.NullExpression) -> Any:
@@ -322,7 +332,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
     def visit_read_expression(self, read_expression: expression_ast.ReadExpression) -> Any:
         """Visit an expression_ast.ReadExpression node."""
         self.emit("la","t1","Linput_file_ptr")
-        self.load("t0",0,"t1")
+        self.load("a0",0,"t1")
         self.emit("jal","read_int")
         slot = self.new_temp_slot()
         self.store("a0",*slot)
@@ -374,9 +384,11 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
                 self.emit("or","t2","t0","t1")
             case expression_ast.Operator.EQ:
                 self.emit("xor","t2","t0","t1")
+                self.emit("sltu","t2", "zero","t2") # NE
+                self.emit("xori","t2", "t2",1) #flip
             case expression_ast.Operator.NE:
                 self.emit("xor","t2","t0","t1")
-                self.emit("xori","t2","t2",1)
+                self.emit("sltu","t2","zero","t2")
             case expression_ast.Operator.GE:
                 self.emit("slt","t2","t0","t1")
                 self.emit("xori","t2","t2",1)
@@ -385,7 +397,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
             case expression_ast.Operator.LE:
                 self.emit("slt","t2","t1","t0")
                 self.emit("xori","t2","t2",1)
-            case expression_ast.Operator.GE:
+            case expression_ast.Operator.LT:
                 self.emit("slt","t2","t0","t1")
             case expression_ast.Operator.MINUS:
                 self.emit("sub","t2","t0","t1")
@@ -404,14 +416,14 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
 
     def get_field_offset(self, struct: str, field: str) -> int:
         """Get memory offset of field in struct."""
-        for i, decl in enumerate(self.struct_symtab.data[field].fields):
+        for i, decl in enumerate(self.struct_symtab.data[struct].fields):
             if decl.name.id == field:
                 return i * 4
 
     def visit_lvalue_dot(self, lvalue_dot: lvalue_ast.LValueDot) -> Any:
         """Visit a lvalue_ast.LValueDot node."""
         base_loc = lvalue_dot.left.accept(self) #Returns memory loc of base struct, will recurse if left is also a lvalueDot
-        offset = self.get_field_offset(self,self.get_struct_type(lvalue_dot.left), lvalue_dot.id.id)
+        offset = self.get_field_offset(self.get_struct_type(lvalue_dot.left), lvalue_dot.id.id)
         slot = self.new_temp_slot()
         self.load("t0",*base_loc) #load ptr to struct
         self.load("t1",offset,"t0") #load actual field
