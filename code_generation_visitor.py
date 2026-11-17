@@ -191,7 +191,11 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         # EPILOGUE
         self.load("ra",0,"sp")
         self.emit("addi","sp","sp",frame_size)
-        self.emit("ret")
+        if function.name.id == "main":
+            self.emit("addi","a0","zero","0")
+            self.emit("jal","exit")
+        else:
+            self.emit("ret")
 
         prologue.ops = ("sp","sp",-frame_size) # update prologue now that we know frame size
 
