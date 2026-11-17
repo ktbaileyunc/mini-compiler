@@ -3,6 +3,7 @@ import sys
 from antlr4 import *
 from MiniLexer import MiniLexer
 from MiniParser import MiniParser
+from code_generation_visitor import CodeGenVisitor
 from mini_ast_visitor import MiniToASTVisitor
 from pretty_print_ast_visitor import PPASTVisitor
 from semantic_analysis_visitor import SemAnalysisASTVisitor
@@ -14,6 +15,7 @@ def parse_args(argv):
     argparser.add_argument("file", help="name of Mini input file")
     argparser.add_argument("-p", "--prettyprint", action="store_true", help="pretty print AST")
     argparser.add_argument("-s","--symtab",action="store_true",help="pretty(ish) print symbol tables")
+    argparser.add_argument("-l","--linear",action="store_true",help="print linear IR")
     # parse arguments
     return argparser.parse_args(argv)
 
@@ -44,7 +46,9 @@ def main(argv):
         print("Done pretty printing AST.\n")
 
     # Semantic analysis
-    symtabs, sem_errors = mini_ast.accept(SemAnalysisASTVisitor())
+    semantic_analysis_visitor = SemAnalysisASTVisitor()
+    symtabs, sem_errors = mini_ast.accept(semantic_analysis_visitor)
+    print("Semantic analysis complete.")
 
     # Pretty print symbol tables [-s]
     if args.symtab:
@@ -54,11 +58,18 @@ def main(argv):
     # print semantic analysis errors
     if sem_errors:
         print(*sem_errors, sep="\n")
-
-    print(f"ERRORS FOUND {len(sem_errors)}") # will eventually move this into above if block but necessary for ms1 autograder?
-
-    if sem_errors:
+        print(f"ERRORS FOUND {len(sem_errors)}") 
         return
+
+    # create linear IR that is also executable asm
+    code_gen_visitor = CodeGenVisitor(semantic_analysis_visitor)
+    mini_ast.accept(code_gen_visitor)
+    if args.linear:
+        print(*code_gen_visitor.code,sep="\n")
+
+    #write to <filename>.s
+    with open(f"{args.file[:-5]}.s", "w", encoding="utf-8") as file:
+        file.write("\n".join(map(repr, code_gen_visitor.code)))
 
 if __name__ == '__main__':
     main(sys.argv)

@@ -4,7 +4,10 @@
 *.txt
 __pycache__
 benchmarks/
+codegen-test/
 *.code-workspace
+berkeley_utils.s
+read_int.s
 
 # antlr-generated files
 *.interp
