@@ -8,10 +8,12 @@ from semantic_analysis_visitor import SemAnalysisASTVisitor, SymTab
 
 @dataclass
 class IREntry:
+    """Catch-all dataclass for IR entries."""
     pass
 
 @dataclass
 class Instr(IREntry):
+    """Dataclass for three address code instructions in IR."""
     op: str
     ops: tuple = ()
 
@@ -26,6 +28,7 @@ class Instr(IREntry):
 
 @dataclass
 class Label(IREntry):
+    """Dataclass for labels in IR."""
     name: str
 
     def __repr__(self):
@@ -33,18 +36,19 @@ class Label(IREntry):
 
 @dataclass
 class ActivationRecord:
+    """Dataclass for activation records (stack frames)."""
     locals_offsets: dict[str,int] 
-
+    
 class CodeGenVisitor(mini_ast.ASTVisitor):
-    """Generate code as Three-Address Code Linear IR that is also executable RISC-V assembly."""
-    code: list[IREntry] = []
-    num_labels: int = 0 # to disambiguate labels
+    """Generates code as Three-Address Code Linear IR that is also executable RISC-V assembly."""
 
     def __init__(self, semantic_analysis: SemAnalysisASTVisitor):
         self.semantic_analysis = semantic_analysis
         self.struct_symtab: SymTab = semantic_analysis.struct_symtab
         self.global_symtab: SymTab = semantic_analysis.global_symtab
         self.function_symtab: SymTab = semantic_analysis.function_symtab
+        self.code: list[IREntry] = []
+        self.num_labels: int = 0 # to disambiguate labels
 
         #Function stuff
         self.local_symtab = None
@@ -53,6 +57,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         self.temp_start: int = 0
         self.temp_curr: int = 0 # Top of stack of temps
         self.exit_label = ""
+        self.stack_arg_words=0
 
     def emit(self, op: str, *ops) -> None:
         """Add line of Linear IR to code list"""
@@ -63,7 +68,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         self.code.append(Label(name))
 
     def new_label(self, desc: str) -> str:
-        """Return mangled label"""
+        """Return mangled label as str"""
         label = f".L{desc}{self.num_labels}"
         self.num_labels += 1
         return label
@@ -77,28 +82,28 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         self.emit("sw",rs2, str(imm),rs1)
 
     def get_location(self, name: str):
-        """Get AR offset or global label for local variable"""
+        """Get AR offset or global label for local variable."""
         if name in self.local_ar.locals_offsets:
             return (self.local_ar.locals_offsets[name] * 4, "sp")
         else:
             return name
 
     def new_temp_slot(self):
-        """allocate new temp slot on stack and return location"""
+        """Allocate new temp slot on stack and return location."""
         slot = (self.temp_curr * 4,"sp")
         self.temp_curr += 1
         self.highest_addr_used = max(self.highest_addr_used,self.temp_curr)
         return slot
 
     def store_immediate(self,imm: str):
-        """store an immediate on the stack and return its location."""
+        """Store an immediate on the stack and return its location."""
         slot = self.new_temp_slot()
         self.emit("li","t0",imm) #put imm into reg
         self.store("t0",*slot)
         return slot
 
     def get_var_slot(self,name:str):
-        """get location of variable OR load a global onto the stack"""
+        """Get location of variable. If it's a global, also load it onto the stack."""
         if name in self.local_ar.locals_offsets:
             return self.get_location(name)
         slot = self.new_temp_slot()
@@ -125,6 +130,9 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         for decl in program.declarations:
             self.visit_declaration(decl)
 
+        for fn in program.functions:
+            self.stack_arg_words = max(self.stack_arg_words, len(fn.params)-8)
+
         # function declarations
         self.emit(".text")
         for func in program.functions:
@@ -144,31 +152,39 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
             if symtab.parent is self.global_symtab and symtab.name == function.name.id:
                 self.local_symtab = symtab
                 break
-        self.semantic_analysis.current = self.local_symtab 
-        self.local_ar = ActivationRecord({}) #new AR
+        #set local symtab in semantic analysis visitor
+        #needed for when we use methods from this visitor
+        self.semantic_analysis.current = self.local_symtab
+        self.local_ar = ActivationRecord({},{}) #new AR, initialized w/ empty contents
 
         # Allocate space in AR for params and locals
         for param in function.params: 
-            self.local_ar.locals_offsets[param.name.id] = len(self.local_ar.locals_offsets) + 1
+            self.local_ar.locals_offsets[param.name.id] = len(self.local_ar.locals_offsets) + 1 + self.stack_arg_words
 
         for local in function.locals:
-            self.local_ar.locals_offsets[local.name.id] = len(self.local_ar.locals_offsets) + 1
+            self.local_ar.locals_offsets[local.name.id] = len(self.local_ar.locals_offsets) + 1 + self.stack_arg_words
 
-        self.temp_base = len(self.local_ar.locals_offsets) + 1
-        self.temp_curr = self.temp_base
-        self.highest_addr_used = self.temp_base
+        self.temp_base = len(self.local_ar.locals_offsets) + 1 + self.stack_arg_words #this is where we can begin to store temp variables in memory
+        self.temp_curr = self.temp_base #current lowest slot
+        self.highest_addr_used = self.temp_base #keep track of highest temp addr used, so we know how much space to allocate for AR
 
-        self.emit_label(function.name.id) #Not mangling bc main thing
+        self.emit_label(function.name.id) #Not mangling b/c .globl main 
         self.exit_label = self.new_label(f"exit_{function.name.id}")
 
         # PROLOGUE
-        prologue = Instr("addi",("sp","sp",0))
+        prologue = Instr("addi",("sp","sp",0)) #we will fix the space needed later
         self.code.append(prologue)
-        self.store("ra",0,"sp") # Store value in ra reg on stack
+        self.store("ra",4*self.stack_arg_words,"sp") # Store value in ra on stack, above overflow args
 
         # move values from a0-a7 reg to AR
+        spilled_args = []
         for i in range(0,len(function.params)):
-            self.store(f"a{i}", *self.get_location(function.params[i].name.id))
+            if i<8:
+                self.store(f"a{i}", *self.get_location(function.params[i].name.id))
+            else:
+                spill = Instr("lw",("t0",0,"sp")) #not real address, fixed once we know frame size
+                spilled_args.append(spill)
+                self.store("t0",*self.get_location(function.params[i].name.id)) #move to permanent stack home
 
         if function.name.id == "main":
             #load ptr to input file
@@ -184,21 +200,25 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         for stmt in function.body:
             self.add_stmt_code(stmt)
 
-        frame_size = (self.highest_addr_used * 4)
 
         self.emit_label(self.exit_label)
 
         # EPILOGUE
-        self.load("ra",0,"sp")
-        self.emit("addi","sp","sp",frame_size)
+        self.load("ra",4*self.stack_arg_words,"sp") 
+        frame_size = (self.highest_addr_used * 4)
+        self.emit("addi","sp","sp",frame_size) #pop AR
         if function.name.id == "main":
-            self.emit("addi","a0","zero","0")
-            self.emit("jal","exit")
+            self.emit("addi","a0","zero","0") #do we need this?
+            self.emit("jal","exit") #ecall
         else:
             self.emit("ret")
 
         prologue.ops = ("sp","sp",-frame_size) # update prologue now that we know frame size
 
+        for i in range(0,len(spilled_args)): #fix loads for spilled args
+            spilled_args[i].ops = ("t0",str(frame_size + 4 * i),"sp")
+
+        #restore semantic analysis symbol table 
         self.semantic_analysis.current = saved_scope
 
     def add_stmt_code(self, stmt: statement_ast.Statement):
@@ -231,14 +251,16 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
 
     def visit_conditional_statement(self, conditional_statement: statement_ast.ConditionalStatement) -> Any:
         """Visit a statement_ast.ConditionalStatement node."""
+        #make labels
         label_else = self.new_label("else")
         label_post_cf = self.new_label("post_cf")
+        #evaluate guard and get stack slot for result
         guard_slot = conditional_statement.guard.accept(self)
-        self.load("t0",*guard_slot)
+        self.load("t0",*guard_slot) #put guard in register
         self.emit("beqz","t0",label_else) #if guard evaluates to zero, branch to else block 
-        conditional_statement.then_block.accept(self) #fall-through case
+        conditional_statement.then_block.accept(self) #if block: fall-through case
         self.emit("j",label_post_cf)
-        self.emit_label(label_else)
+        self.emit_label(label_else) #else block
         if conditional_statement.else_block.linenum != -1: #-1 means else block is empty
             conditional_statement.else_block.accept(self)
         self.emit_label(label_post_cf)
@@ -350,9 +372,12 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         """Visit an expression_ast.InvocationExpression node."""
         arg_slots = [arg.accept(self) for arg in invocation_expression.arguments]
         for i in range(0,len(arg_slots)): #put args in a0-a7
-            self.load(f"a{i}",*arg_slots[i])
+            if i<8:
+                self.load(f"a{i}",*arg_slots[i])
+            else:
+                self.load("t0",*arg_slots[i])
+                self.store("t0",4*(i-8),"sp")
         self.emit("jal",invocation_expression.name.id) #call function
-        #todo: spill on stack
 
         #store return value
         if isinstance(self.function_symtab.data[invocation_expression.name.id].type, type_ast.ReturnTypeVoid):
@@ -392,7 +417,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
                 self.emit("xori","t2", "t2",1) #flip
             case expression_ast.Operator.NE:
                 self.emit("xor","t2","t0","t1")
-                self.emit("sltu","t2","zero","t2")
+                self.emit("sltu","t2","zero","t2") #if t2 is not zero, t0 and t1 are not equal
             case expression_ast.Operator.GE:
                 self.emit("slt","t2","t0","t1")
                 self.emit("xori","t2","t2",1)
