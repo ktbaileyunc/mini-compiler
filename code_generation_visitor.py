@@ -38,7 +38,7 @@ class Label(IREntry):
 class ActivationRecord:
     """Dataclass for activation records (stack frames)."""
     locals_offsets: dict[str,int] 
-    
+
 class CodeGenVisitor(mini_ast.ASTVisitor):
     """Generates code as Three-Address Code Linear IR that is also executable RISC-V assembly."""
 
@@ -155,7 +155,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         #set local symtab in semantic analysis visitor
         #needed for when we use methods from this visitor
         self.semantic_analysis.current = self.local_symtab
-        self.local_ar = ActivationRecord({},{}) #new AR, initialized w/ empty contents
+        self.local_ar = ActivationRecord({}) #new AR, initialized w/ empty contents
 
         # Allocate space in AR for params and locals
         for param in function.params: 
