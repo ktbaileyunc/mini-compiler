@@ -183,6 +183,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
                 self.store(f"a{i}", *self.get_location(function.params[i].name.id))
             else:
                 spill = Instr("lw",("t0",0,"sp")) #not real address, fixed once we know frame size
+                self.code.append(spill)
                 spilled_args.append(spill)
                 self.store("t0",*self.get_location(function.params[i].name.id)) #move to permanent stack home
 
