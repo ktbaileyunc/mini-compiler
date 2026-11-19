@@ -72,6 +72,7 @@ def main(argv):
     if args.optimize:
         optimizer = Optimizer(code_gen_visitor.code) 
         optimizer.peephole()
+        # print(optimizer.report())
         #write to <filename>.s
         with open(f"{args.file[:-5]}.s", "w", encoding="utf-8") as file:
             file.write("\n".join(map(repr, optimizer.code)))
