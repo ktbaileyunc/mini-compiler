@@ -1,14 +1,17 @@
+# setup/system
 .vscode
 .DS_Store
+__pycache__
+*.code-workspace
+
+# test files
 *.mini
 *.txt
-__pycache__
 benchmarks/
 codegen-test/
-*.code-workspace
-berkeley_utils.s
-read_int.s
-primes.s
+
+# generated assembly
+*.s
 
 # antlr-generated files
 *.interp
@@ -16,4 +19,3 @@ primes.s
 MiniParser.py
 MiniVisitor.py
 MiniLexer.py
-code_generation_visitor.py

@@ -54,10 +54,10 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
         self.local_symtab = None
         self.local_ar: ActivationRecord = None
         self.highest_addr_used: int = 0 # for prologue and epilogue
-        self.temp_start: int = 0
-        self.temp_curr: int = 0 # Top of stack of temps
-        self.exit_label = ""
-        self.stack_arg_words=0
+        self.temp_start: int = 0 #base of temp stack slots
+        self.temp_curr: int = 0 #top of stack of temps
+        self.exit_label = "" #exit label of current function, for return statements
+        self.stack_arg_words = 0 #max number of stack args to allow for
 
     def emit(self, op: str, *ops) -> None:
         """Add line of Linear IR to code list"""
@@ -358,9 +358,10 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
 
     def visit_read_expression(self, read_expression: expression_ast.ReadExpression) -> Any:
         """Visit an expression_ast.ReadExpression node."""
+        #load addr to input file ptr
         self.emit("la","t1","Linput_file_ptr")
         self.load("a0",0,"t1")
-        self.emit("jal","read_int")
+        self.emit("jal","read_int") #call read_int
         slot = self.new_temp_slot()
         self.store("a0",*slot)
         return slot
@@ -389,9 +390,10 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
 
     def visit_unary_expression(self, unary_expression: expression_ast.UnaryExpression) -> Any:
         """Visit an expression_ast.UnaryExpression node."""
-        operand_slot = unary_expression.operand.accept(self)
-        result_slot = self.new_temp_slot()
+        operand_slot = unary_expression.operand.accept(self) #store location of operand
+        result_slot = self.new_temp_slot() 
         self.load("t0",*operand_slot)
+        #emit code to evaluate expr
         match unary_expression.operator:
             case expression_ast.Operator.MINUS:
                 self.emit("sub","t1","zero","t0") #subtract from 0 to negate
@@ -402,11 +404,12 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
 
     def visit_binary_expression(self, binary_expression: expression_ast.BinaryExpression) -> Any:
         """Visit an expression_ast.BinaryExpression node."""
-        left_slot = binary_expression.left.accept(self)
-        right_slot = binary_expression.right.accept(self)
+        left_slot = binary_expression.left.accept(self) #store location of L operand
+        right_slot = binary_expression.right.accept(self) #store location of R operand 
         result_slot = self.new_temp_slot()
         self.load("t0",*left_slot)
         self.load("t1",*right_slot)
+        #emit code to evaluate expr 
         match binary_expression.operator:
             case expression_ast.Operator.AND:
                 self.emit("and","t2","t0","t1")
@@ -462,7 +465,7 @@ class CodeGenVisitor(mini_ast.ASTVisitor):
 
     def visit_lvalue_id(self, lvalue_id: lvalue_ast.LValueID) -> Any:
         """Visit a lvalue_ast.LValueID node."""
-        return self.get_var_slot(lvalue_id.id.id)
+        return self.get_var_slot(lvalue_id.id.id) #puts lvalue on stack
 
     # we don't need to implement any of these
 
