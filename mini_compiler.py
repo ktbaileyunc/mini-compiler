@@ -16,6 +16,7 @@ def parse_args(argv):
     argparser.add_argument("-p", "--prettyprint", action="store_true", help="pretty print AST")
     argparser.add_argument("-s","--symtab",action="store_true",help="pretty(ish) print symbol tables")
     argparser.add_argument("-l","--linear",action="store_true",help="print linear IR")
+    argparser.add_argument("-O","--optimize",action="store_true",help="perform peephole optimization")
     # parse arguments
     return argparser.parse_args(argv)
 
