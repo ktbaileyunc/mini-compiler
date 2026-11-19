@@ -7,6 +7,7 @@ from code_generation_visitor import CodeGenVisitor
 from mini_ast_visitor import MiniToASTVisitor
 from pretty_print_ast_visitor import PPASTVisitor
 from semantic_analysis_visitor import SemAnalysisASTVisitor
+from peephole_optimizer import Optimizer
 import argparse
 
 def parse_args(argv):
@@ -67,6 +68,14 @@ def main(argv):
     mini_ast.accept(code_gen_visitor)
     if args.linear:
         print(*code_gen_visitor.code,sep="\n")
+
+    if args.optimize:
+        optimizer = Optimizer(code_gen_visitor.code) 
+        optimizer.peephole()
+        #write to <filename>.s
+        with open(f"{args.file[:-5]}.s", "w", encoding="utf-8") as file:
+            file.write("\n".join(map(repr, optimizer.code)))
+        return
 
     #write to <filename>.s
     with open(f"{args.file[:-5]}.s", "w", encoding="utf-8") as file:
