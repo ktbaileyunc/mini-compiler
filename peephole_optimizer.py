@@ -86,6 +86,7 @@ class Optimizer:
                     if const is None:
                         break #register overwritten 
                     overwritten = True
+
         self.remove_instructions()
         return changed
 
@@ -114,7 +115,7 @@ class Optimizer:
 
     def constant_in(self, i: int, reg: str):
         """Look through basic block to get constant value of reg in instruction i"""
-        for k in range(i-1,0,-1):
+        for k in range(i-1,-1,-1):
             a = self.code[k]
             if isinstance(a, Label) or a.op == "jal":
                 return None
@@ -170,15 +171,15 @@ class Optimizer:
                     self.to_remove.append(i)
             elif a.op == "slli":
                 #slli t0 t0 0
-                if a.ops[0] == a.ops[1] and a.ops[2] == '0':
+                if a.ops[0] == a.ops[1] and str(a.ops[2]) == '0':
                     self.to_remove.append(i)
             elif a.op == "srli":
                 #slri t0 t0 0
-                if a.ops[0] == a.ops[1] and a.ops[2] == '0':
+                if a.ops[0] == a.ops[1] and str(a.ops[2]) == '0':
                     self.to_remove.append(i)
             elif a.op == "addi":
                 #addi t0 t0 0
-                if a.ops[0] == a.ops[1] and a.ops[2] == '0':
+                if a.ops[0] == a.ops[1] and str(a.ops[2]) == '0':
                     self.to_remove.append(i)
             elif a.op == "add":
                 #add t0 t0 zero
@@ -193,6 +194,7 @@ class Optimizer:
             self.remove_instructions()
 
     def arith_identity_simp(self):
+        """Simplify arithmetic identities and multiplications by 0."""
         changed = False
         IDENTITY = {"add": 0, "sub": 0, "mul": 1, "div": 1}
         for i in range(0, len(self.code)):
@@ -242,9 +244,12 @@ class Optimizer:
 
     def report(self):
         """Generate text report on # of instructions removed"""
-        return f"""Memory: {self.mem_instr} instructions | {self.mem_iterations} iterations
+        return f"""Memory: {self.mem_instr} instructions
 Multiplication: {self.mul_instr} instructions
-Arithmetic: {self.arith_instr} instructions"""
+Arithmetic: {self.arith_instr} instructions
+Dead code: {self.dead_instr} instructions
+Jumps: {self.jump_instr} instructions
+{self.mem_iterations} Iterations"""
 
     def power_of_two(self, n) -> bool:
         """Check if n is a power of 2"""
