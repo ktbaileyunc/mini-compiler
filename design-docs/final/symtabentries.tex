@@ -1,0 +1,71 @@
+\begin{wrapfigure}{l}{0.3\textwidth}
+    \centering
+
+
+\begin{tikzpicture}
+
+% Dimensions:
+% Left box width = 1.3
+% Right component width = 3.7
+% Component box height = 0.45
+% Gap between entries = 0.3
+
+% x (2 components)
+\draw (0,4.3) rectangle (1.3,5.2);
+\node at (0.65,4.75) {\ms{x}};
+
+\draw (1.3,4.75) rectangle (5.0,5.2);
+\node at (3.15,4.975) {Type: \ms{int}};
+
+\draw (1.3,4.3) rectangle (5.0,4.75);
+\node at (3.15,4.525) {Line num: 1};
+
+% a (3 components)
+\draw (0,2.65) rectangle (1.3,4.0);
+\node at (0.65,3.325) {\ms{a}};
+
+\draw (1.3,3.55) rectangle (5.0,4.0);
+\node at (3.15,3.775) {Type: \ms{Node}};
+
+\draw (1.3,3.1) rectangle (5.0,3.55);
+\node at (3.15,3.325) {Line num: 16};
+
+\draw (1.3,2.65) rectangle (5.0,3.1);
+\node at (3.15,2.875) {Params: \ms{next~b}};
+
+% node (3 components)
+\draw (0,1.0) rectangle (1.3,2.35);
+\node at (0.65,1.675) {\ms{Node}};
+
+\draw (1.3,1.9) rectangle (5.0,2.35);
+\node at (3.15,2.125) {Type: \ms{Node}};
+
+\draw (1.3,1.45) rectangle (5.0,1.9);
+\node at (3.15,1.675) {Line num: 8};
+
+\draw (1.3,1.0) rectangle (5.0,1.45);
+\node at (3.15,1.225) {Fields: \ms{Node~next}};
+
+% foo (4 components)
+\draw (0,-1.1) rectangle (1.3,0.7);
+\node at (0.65,-0.2) {{foo}};
+
+\draw (1.3,0.25) rectangle (5.0,0.7);
+\node at (3.15,0.475) {Type: void};
+
+\draw (1.3,-0.2) rectangle (5.0,0.25);
+\node at (3.15,0.025) {Line num: 20};
+
+\draw (1.3,-0.65) rectangle (5.0,-0.2);
+\node at (3.15,-0.425) {Params: x, y};
+
+\draw (1.3,-1.1) rectangle (5.0,-0.65);
+\node at (3.15,-0.875) {Function ptr};
+
+\end{tikzpicture}
+
+
+    \caption{Possible elements in the symbol table data dictionary.}
+    \label{fig:symtaben}
+\end{wrapfigure}
+

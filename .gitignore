@@ -19,3 +19,14 @@ codegen-test/
 MiniParser.py
 MiniVisitor.py
 MiniLexer.py
+
+
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.pdfsync
