@@ -1,4 +1,3 @@
-from pprint import pprint
 import sys
 from antlr4 import *
 from MiniLexer import MiniLexer
@@ -35,24 +34,24 @@ def main(argv):
     
     print("Parse successful.")
 
-    # Create AST
+    # create AST
     mini_ast_visitor = MiniToASTVisitor()
     mini_ast = mini_ast_visitor.visitProgram(program_ctx)
     print("AST created.")
 
-    # Pretty print AST [-p]
+    # pretty print AST [-p]
     if args.prettyprint:
         pp_visitor = PPASTVisitor()
         pp_str = mini_ast.accept(pp_visitor)
         print(pp_str)
         print("Done pretty printing AST.\n")
 
-    # Semantic analysis
+    # semantic analysis
     semantic_analysis_visitor = SemAnalysisASTVisitor()
     symtabs, sem_errors = mini_ast.accept(semantic_analysis_visitor)
     print("Semantic analysis complete.")
 
-    # Pretty print symbol tables [-s]
+    # pretty print symbol tables [-s]
     if args.symtab:
         print(*symtabs,sep="\n--------------------------------")
         print("Done pretty printing symbol tables.\n")
@@ -66,14 +65,16 @@ def main(argv):
     # create linear IR that is also executable asm
     code_gen_visitor = CodeGenVisitor(semantic_analysis_visitor)
     mini_ast.accept(code_gen_visitor)
+    
+    # print linear IR [-l]
     if args.linear:
         print(*code_gen_visitor.code,sep="\n")
 
+    # optional optimization pass [-O]
     if args.optimize:
         optimizer = Optimizer(code_gen_visitor.code) 
         optimizer.peephole()
-        # print(optimizer.report())
-        #write to <filename>.s
+        #write optimized code to <filename>.s
         with open(f"{args.file[:-5]}.s", "w", encoding="utf-8") as file:
             file.write("\n".join(map(repr, optimizer.code)))
         return

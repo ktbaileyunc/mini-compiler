@@ -20,7 +20,7 @@ MiniParser.py
 MiniVisitor.py
 MiniLexer.py
 
-
+# latex
 *.aux
 *.bbl
 *.blg

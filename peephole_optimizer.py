@@ -1,6 +1,4 @@
 from code_generation_visitor import IREntry, Instr, Label
-from itertools import pairwise
-from math import log2
 
 class Optimizer:
     """Class to perform peephole optimization over RISC-V IR"""

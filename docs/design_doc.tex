@@ -5,7 +5,6 @@
 
 \usepackage{graphicx} % Required for inserting images
 \usepackage{setspace}
-% \onehalfspacing
 \usepackage[compact]{titlesec}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta, positioning}
@@ -27,11 +26,11 @@ The front end of the compiler uses an abstract syntax tree as its primary interm
 
 \section{Front End}
 \label{sec:frontend}
-\subsection{Scanning and Parsing}
+\subsection{Lexing and Parsing}
 \label{sec:scanparse}
-The first two stages of the front end, scanning and parsing, use the ANTLR4 parser generator to turn the source code into an abstract syntax tree. More details on how ANTLR works can be found in its documentation; at a high level, ANTLR takes a grammar for Mini (\ms{Mini.g4}) and produces a parse tree. The compiler then converts the parse tree into an AST using the \ms{MiniToASTVisitor} class. ANTLR also generates the AST visitor (\ms{mini\_ast.ASTVisitor}) class; later passes that traverse the AST build on this visitor to implement the double-dispatch design pattern.
+The first two stages of the front end, lexing and parsing, use the ANTLR4 parser generator to turn the source code into an abstract syntax tree. More details on how ANTLR works can be found in its documentation; at a high level, ANTLR takes a grammar for Mini (\ms{Mini.g4}) and produces a parse tree. The compiler then converts the parse tree into an AST using the \ms{MiniToASTVisitor} class. ANTLR also generates the AST visitor (\ms{mini\_ast.ASTVisitor}) class; later passes that traverse the AST build on this visitor to implement the double-dispatch design pattern.
 
-Scanning finds spelling errors (i.e. invalid keywords/identifiers) and parsing finds grammatical errors (i.e. instances where the source code cannot be parsed by the grammar). If there are errors, these are reported right away and the compiler stops executing.
+Lexing finds spelling errors (i.e. invalid keywords/identifiers) and parsing finds grammatical errors (i.e. instances where the source code cannot be parsed by the grammar). If there are errors, these are reported right away and the compiler stops executing.
 
 As a debugging aid, users have the option to pretty-print the generated AST using the \ms{-p} flag. This will print the AST in a vertical tree format, where indentation is used to represent parent-child relationships. Color is used to represent the kind of node: statement, literal, or identifier. The pretty-printed AST also includes line numbers.
 
@@ -39,23 +38,19 @@ As a debugging aid, users have the option to pretty-print the generated AST usin
 \label{sec:semantic}
 Semantic analysis is implemented in \ms{semantic\_analysis\_visitor.py}. This pass checks for nonsensical statements and expressions: those that use undeclared variables/functions/fields or that have incorrectly typed elements.
 
-% Each symbol table contains: its name, a parent symbol table (for the three top-level symbol tables, this is null), a data dictionary containing the relevant variables/declarations, and the function's return type (for function symbol tables).  Entries in the data dictionary have the symbol's name (a string) as a key and a \ms{SymTabEntry} tuple as a value. The tuple contains: the symbol's type (a \ms{type\_ast} class object, e.g., an instance of \ms{IntType}), the line number of the declaration, for struct declarations: a list of fields, for functions: a list of parameters, and for functions: a reference to the function AST object.
-
 \subsubsection{Design}
 \input{symtab}
 
 Semantic analysis uses the visitor design pattern with the ANTLR-generated visitor. However, I add an additional type of visitor methods to the AST visitor. The new \ms{get\_x\_type} methods return the type of the expression and they are invoked via the \ms{get\_type} dispatch method added to classes in \ms{expression\_ast.py}. The difference is that the \ms{get\_type} methods return the type of the expression, whereas, in my implementation, the visit methods return nothing. Expressions are checked with the \ms{get\_type} methods; statements and declarations are checked with the \ms{visit} methods.
 
 The \ms{get\_type} methods behave like the visit methods, in that they catch type errors.
-% My code catches undeclared variables in \ms{get\_expression\_type}, for example. \ms{get\_unary\_expression\_type} and \ms{get\_binary\_expression\_type} also catch type mismatches between operators and operands. 
-However, when an error is caught, the semantic analysis visitor must be careful to not duplicate that error when control flow returns to the statement visitor. For instance, in \ms{visit\_assignment\_statement}, if the target or source is undeclared, that will be raised in the \ms{get\_type} method. So when \ms{visit\_assignment\_statement} sees that the "type" of the target is undeclared, it will silently return rather than raising another error.
+
+However, when an error is caught, the semantic analysis visitor must be careful to not duplicate that error when control flow returns to the statement visitor. For instance, in \ms{visit\_assignment\_statement}, if the target or source is undeclared, that will be raised in the \ms{get\_type} method. So when \ms{visit\_assignment\_statement} sees that the ``type'' of the target is undeclared, it will silently return rather than raising another error.
 
 \input{symtabentries}
 
 As part of the analysis, this pass builds symbol tables to remember the type of each element (Figures \ref{fig:symtab}, \ref{fig:symtaben}).
 Each program gets at least three symbol tables. The three top-level symbol tables are \ms{global\_defs} (for global variables), \ms{function\_defs} (for function declarations), and \ms{struct\_defs} (for struct type declarations). They can be empty depending on the program, e.g. if there are no struct declarations, \ms{struct\_defs} will be empty. Each function also has its own symbol table. Global variables live in the \ms{global\_defs} symbol table, and local variables (including passed parameters) live in the respective function's symbol table. So, when visiting an expression, the analyzer first scans the function's symbol table, then --- iff nothing is found --- scans the globals symbol table. So the code does not even consider variables that are out of scope, i.e., in other functions' symbol tables. The locals-then-globals ordering also permits locals to shadow globals.
-
-% I made this choice because expressions have a type but statements and declarations do not. I think this choice makes my code more readable: I often need to get the type of expressions when visiting statements (e.g., \ms{visit\_assignnment\_statement} needs to check that the target and source have the same type). Calling \ms{get\_x\_type} makes it clear that the method is returning a type.
 
 \subsubsection{Errors}
 The semantic analysis visitor has a list of errors as a class attribute. Any time an error is encountered, an error-message string is appended to the list. Because \ms{visit\_program} visits declarations then functions in (roughly) source order, the errors are added in source order. If there are errors, these are reported right away
@@ -73,9 +68,6 @@ Expression visitor methods emit code to compute the expression and return the \t
 
 Thus, code generation is completed in a single pass. By strategically calling child nodes, I was able to emit code in order; for example, \ms{visit\_binary\_expression} calls \ms{visit\_expression} on the left and right operands before emitting its own code, so those operands are calculated before the expression begins to compute. The only issue that came up revolved around emitting code in order was the function prologue. The code can't know how big the locals area needs to be because it doesn't know how many temporary stack slots will be needed. However, since the \ms{Instr} objects are call by reference, the prologue saves the instruction and edit its operands at the end of the function, when the size of the frame is known. 
 \subsubsection{Memory Model}
-% \textit{The IR(s) memory model(s) and register use. Where do local values live? Global values?
-% How are constant values handled? Which registers are used for temporary values during
-% expression evaluation?}
 The compiler uses a memory-to-memory model for code generation. All local values have their home base in the stack frame for the relevant function. Global values live in the \ms{.data} segment. When a bool or int constant is encountered in the AST, it is stored on the stack.
 
 Values are loaded into registers only for computation. No values (except for \ms{sp}, \ms{ra}, etc.) live in registers between statements; even components of expressions store their values on the stack. For example, the line \ms{a} = \ms{(b } + \ms{ c) * d} would compute \ms{b} + \ms{c}, put it on the stack, then compute \ms{(b} + \ms{ c)*d}, put that on the stack, and then finally bring the calculated value back into a register to peform the assignment. Since expressions are evaluated super-locally, a maximum of three temporary registers are used for computations: one for the desination (which is immediately stored on the stack) and two for the operands. The registers used are \ms{t0}, \ms{t1}, and \ms{t2}.
@@ -83,9 +75,6 @@ Values are loaded into registers only for computation. No values (except for \ms
 Admittedly, this memory model causes many unncessary loads and stores, since in many cases, there are enough available registers for values to live in registers between statements. However, as discussed later, this memory model means has the benefit of not requiring register allocation later.
 
 \subsubsection{Calling Convention}
-% \textit{Decisions made around the procedure calling convention. What are you saving in the
-% precall, prologue, epilogue, post-return?}
-
 I use the usual RISC-V calling convention when passing arguments and return values between procedures. Specifically, the first eight arguments are passed in registers \ms{a0}-\ms{a7}, and any remaining arguments are passed on the stack. The return value is passed in register \ms{a0}. Some aspects of the calling convention are abstracted away thanks to instructions like \ms{jal} and \ms{ret}.
 
 \input{stack}
@@ -102,8 +91,9 @@ In the post-return, the return value in \ms{a0} is stored on the stack as a temp
 Because the IR uses a memory-to-memory model, a maximum of three temporary registers are in use at any time. (Expressions such as \ms{x*y-z} are calculated super-locally: The result of \ms{x*y} is calculated and stored on the stack, then \ms{z} is subtracted from the result.) Thus, there is no register pressure and no need for a register allocation pass. The linear IR generated in the code generation pass is fully executable RISC-V assembly.
 
 \section{Optimization}
+
 \label{sec:optimization}
-Optimization is implemented in \ms{peephole\_optimizer.py}. It performs a set of optimizations over the code with the purpose of (a) removing unneeded instructions and (b) turning expensive instructions into less expensive equivalents. Optimization does not change the functionality of the code; it just makes the code size smaller and the execution faster. Most of these optimizations are "peephole" optimizations in that they can be found with a one- or two-line window of code. However, some of the memory optimizations look through wider windows; I found these optimizations necessary given the memory-to-memory model of the compiler's code generator. 
+Optimization is implemented in \ms{peephole\_optimizer.py}. It performs a set of optimizations over the code with the purpose of (a) removing unneeded instructions and (b) turning expensive instructions into less expensive equivalents. Optimization does not change the functionality of the code; it just makes the code size smaller and the execution faster. Most of these optimizations are ``peephole'' optimizations in that they can be found with a one- or two-line window of code. However, some of the memory optimizations look through wider windows; I found these optimizations necessary given the memory-to-memory model of the compiler's code generator. 
 
 \subsubsection{Design}
 Unlike all other passes in the compiler, the optimization stage operates over linear IR from the code generation step. The main \ms{optimize} method repeatedly performs the set of optimization passes described below until a fixpoint is reached, i.e., nothing is being changed by additional passes. Then, optimizations that only require one iteration (i.e., optimizations that edit single lines: jump simplification and one-line arithmetic simplification) are performed.
@@ -127,31 +117,6 @@ Specifically, the \textbf{one-line simplifications} in \ms{one\_line\_simp} remo
 
 The \textbf{two-line simplifications} in \ms{arith\_identity\_simp} remove instructions that perform identity operations (e.g. multiplying by 1). Multiplications by 0 are also simplified. Catching these cases requires looking at prior code to determine if the register is referencing a constant. Once such an operation is found, there are two possible cases. If the operation is writing to the same register as the non-constant operand (e.g. \ms{mul~t0~t0~1}), the operation is removed. Otherwise, if the destination register is not an operand (e.g. \ms{mul~t1~t0~1}), the operation is turned into a \ms{mv} (e.g. \ms{mv~t1~t0}). The \ms{li} that loads 1 is not removed here, but it will be removed in the next dead register simplification pass if it is not used again.
 
-\textbf{Multiplication strength reduction} (\ms{mul\_simp}) turns \ms{mul} instructions into shift left instructions provided one of the \ms{mul} operands is an immediate power of 2. (This is an optimization because shifts are cheaper than \ms{mul}'s). Without the forward simplification pass, multiplication simplification didn't do anything because the exact "\ms{li} then \ms{mul}" pattern wasn't present in my code. However, forward simplification turns relevant \ms{lw}'s into \ms{li}'s, which allows this pass to detect power-of-2 immediates. 
-
-\subsubsection{Unimplemented Optimizations}
-If I'd had more time, I would have liked to implement an optimization to remove unnecessary stores. For example, if you have \ms{x-2}, the immediate 2 will be stored on the stack and then loaded to compute the subtraction. Forward substitution will turn the \ms{lw} that loads the 2 into a \ms{li}. However, the \ms{sw} that puts the 2 on the stack won't be removed. These unnecessary stores are very prevalent in my generated code, so I expect that a pass to remove them would make the code much smaller.
-
-I also would have liked to implement constant folding, because it would make the arithmetic simplifications discussed above more effective. 
-
-\section{AI Use}
-% \textit{How did you use AI throughout each of the milestones? Did your use of AI change from
-% one milestone to the next? If you had to do this project again, would you use AI
-% differently?}
-
-Across the milestones, I used AI to help with Python syntax (e.g., "what's the best way to make a named tuple class?"). I didn't use AI in any other way for MS0. For MS1, I used it to help debug some methods, particularly some of the struct-related type methods. For MS2, I used it for some debugging as well as conceptual help with the memory-to-memory model. (I would have used the textbook for this kind of conceptual help but I couldn't find a detailed discussion of the memory model.) I used AI similarly for MS3; I didn't use it to help code/understand any of the required optimizations, but I did use it to understand the more complicated/non-peephole optimizations. I would say my AI use grew slightly as the milestones went on, mostly on the conceptual side.
-
-I think my AI use was okay. It's been over a year since I've done a substantial coding project for a class (I was in math and theory land last year!). Circa 2024/2025, AI was mostly prohibited, so this was my first time using AI for a class coding project. Next time I would probably try to word my prompts better to contain AI's tendency to over-suggest. Sometimes I would ask for a small thing ("How does the control flow on this for loop work?") and the AI would answer with that, \textit{and} the next ten steps ("Here's the fully debugged and rewritten function!"). That was very annoying because I wanted to figure it out myself! Overall, I think I was able to both understand the concepts/code and expedite mundane tasks. 
-
-
-\rule{\linewidth}{0.5pt}
-\appendix
-\section{Successes}
-Even though it doesn't do any real compiling, I like the design of my pretty-printed AST. It's very satisfying to see the source code laid out as a nice color-coded AST. I think MS0 was my favorite milestone because I got to have fun with the design aspect; for the rest I felt like I was chasing correctness only. That said, I also had fun with the optimization passes. I quickly figured out that I would need to implement additional optimizations in order for the arithmetic pattern-matching to do anything. It was fun to implement forward simplification and dead register elimination, and I tried to do it without too much code while of course still maintaining correctness.
-
-\section{Struggles}
-I found it very difficult to implement the semantic analysis pass. I think I had upwards of 50 submissions to the autograder before I finally passed all the checks. In particular, I found it difficult to check structs --- some part of the necessary recursive algorithm just didn't click for me until many hours in. The semantic analysis also got messy because I had to decide where to raise errors --- for example, should a NotDeclared error be raised when we visit an expression or its component identifiers? Overall, my semantic analysis pass feels rickety and incomplete even if it seems to mostly work.
-
-Also, the memory-to-memory model was good for the code generation pass but not great for the optimization pass. For code generation, I was focusing on correctness only, so it didn't matter that my code performed many unnecessary loads and stores. However, this became frustrating for the optimization step, because my code had extra bloat that made pattern matching more difficult. Writing the compiler probably would have been easier overall if I'd used a register-to-register memory model.
+\textbf{Multiplication strength reduction} (\ms{mul\_simp}) turns \ms{mul} instructions into shift left instructions provided one of the \ms{mul} operands is an immediate power of 2. (This is an optimization because shifts are cheaper than \ms{mul}'s). Without the forward simplification pass, multiplication simplification didn't do anything because the exact ``\ms{li} then \ms{mul}'' pattern wasn't present in my code. However, forward simplification turns relevant \ms{lw}'s into \ms{li}'s, which allows this pass to detect power-of-2 immediates. 
 
 \end{document}

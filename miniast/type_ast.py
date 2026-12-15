@@ -1,8 +1,6 @@
 from miniast import mini_ast, expression_ast
 
 class Type(mini_ast.MiniASTNode):
-    # def accept(self, visitor: mini_ast.ASTVisitor):
-    #    return visitor.visit_type(self)
     pass
 
 class IntType(Type):
@@ -18,11 +16,7 @@ class BoolType(Type):
     
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_bool_type(self)
-
-#class VoidType(Type):
-#    def accept(self, visitor: mini_ast.ASTVisitor):
-#        return visitor.visit_void_type(self)
-
+    
 class StructType(Type):
     """Struct Types in a .mini AST"""
     

@@ -3,8 +3,7 @@ from typing import Any
 from abc import ABC, abstractmethod
 
 class MiniASTNode():
-    #    def accept(self, visitor):
-    #       pass
+
     pass
 
 class ASTVisitor(ABC):

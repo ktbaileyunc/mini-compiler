@@ -21,9 +21,6 @@ class Operator(Enum):
 class Expression(mini_ast.MiniASTNode):
     """The abstract Expression in a .mini AST."""
 
-    #def accept(self, visitor: mini_ast.ASTVisitor):
-    #    return visitor.visit_expression(self)
-        
 class IdentifierExpression(Expression):
     """The Expression for ID values in a .mini AST."""
 
@@ -139,7 +136,6 @@ class InvocationExpression(Expression):
     def get_type(self, visitor: mini_ast.ASTVisitor):
         return visitor.get_function_invocation_type(self)
 
-# The java version has a separate Create method that takes in a string as an operator. I just do it all here in the init.
 class UnaryExpression(Expression):
     """The Expression for unary operations in a .mini AST."""
 
@@ -168,8 +164,6 @@ class UnaryExpression(Expression):
     def get_type(self, visitor: mini_ast.ASTVisitor):
         return visitor.get_unary_expression_type(self)
 
-
-# The java version has a separate Create method that takes in a string as an operator. I just do it all here in the init.
 class BinaryExpression(Expression):
     """The binary Expression in a .mini AST."""
 

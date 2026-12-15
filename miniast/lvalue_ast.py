@@ -5,10 +5,7 @@ class LValue(mini_ast.MiniASTNode):
 
     def __init__(self, linenum : int):
         self.linenum = linenum
-        
-    #def accept(self, visitor: mini_ast.ASTVisitor):
-    #    return visitor.visit_lvalue(self)
-    
+
 class LValueDot(LValue):
     """A dotted name for the LValue in a .mini AST."""
 

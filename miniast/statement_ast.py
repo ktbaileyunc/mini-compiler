@@ -6,9 +6,6 @@ class Statement(mini_ast.MiniASTNode):
     def __init__(self, linenum : int):
         self.linenum = linenum
 
-    #def accept(self, visitor: mini_ast.ASTVisitor):
-    #    return visitor.visit_statement(self)
-
 class AssignmentStatement(Statement):
     """The Assignment statement in a .mini AST."""
 
@@ -29,16 +26,7 @@ class BlockStatement(Statement):
 
     def accept(self, visitor: mini_ast.ASTVisitor):
         return visitor.visit_block_statement(self)
-
-    # This is from the Java implementation and was a static method. 
-    # I think we don't need it -- could just call BlockStatement(-1,[]) whereever an empty block is needed?  
-    """def empty_block(self):
-        # Return an empty Block statement.
-
-        emp_block = BlockStatement(-1,[])
-        return emp_block
-    """
-
+    
 class ConditionalStatement(Statement):
     """The If statement in a .mini AST."""
     def __init__(self, linenum : int, guard : expression_ast.Expression, then_block : BlockStatement, else_block : BlockStatement):

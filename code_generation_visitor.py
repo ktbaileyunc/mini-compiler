@@ -37,6 +37,7 @@ class Label(IREntry):
 @dataclass
 class ActivationRecord:
     """Dataclass for activation records (stack frames)."""
+    # definitely could simplify this, ended up needing less data here than I thought
     locals_offsets: dict[str,int] 
 
 class CodeGenVisitor(mini_ast.ASTVisitor):
